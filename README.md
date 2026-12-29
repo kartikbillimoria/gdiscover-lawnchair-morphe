@@ -47,13 +47,18 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 4. **`Launcher relay for link launches`**
    - On Android 17 QPR2+, relays `http`/`https` card-tap `startActivity` calls over `ILauncherOverlayCallback` (transaction code `30`) so compatible launchers perform the launch under the exempt home-app UID, falling back to direct launch on unsupported launchers or pre-QPR2 Android.
 
+5. **`Allow Discover activity starts (Android 14-17 QPR1)`** *(optional, disabled by default — targets Lawnchair)*
+   - Supports `app.lawnchair`, `app.lawnchair.nightly`, `app.lawnchair.play`, and `app.lawnchair.debug`.
+   - Injects `Context.BIND_ALLOW_ACTIVITY_STARTS` (`0x200`, guarded by `SDK_INT >= 34`) right before `Context.bindService(...)` in Lawnchair's `BaseClientService.connect()` (matched via `"Unable to connect to overlay service"`, safe under R8 obfuscation and `byte`-shrunk `mFlags`).
+   - Fixes silent card-tap blocking on Android 14 through Android 17 QPR1 without building Lawnchair from source. For Android 17 QPR2+, use a Lawnchair build containing [LawnchairLauncher/lawnchair#7694](https://github.com/LawnchairLauncher/lawnchair/pull/7694).
+
 ## Prerequisites
 
 - A GmsCore / microG installation signed into your Google account:
   - **[Morphe MicroG (8.0+)](https://github.com/MorpheApp/MicroG-RE)** (`app.morphe.android.gms`) — recommended on stock Android alongside Google Play Services (works out of the box with default options).
   - **[ReVanced GmsCore](https://github.com/ReVanced/GmsCore)** / legacy MicroG-RE (`app.revanced.android.gms`) — supported by setting `gmsCoreVendorGroupId` to `app.revanced` (and optionally `packageName` to `app.revanced.android.googlequicksearchbox`).
   - **[microG GmsCore](https://github.com/microg/GmsCore)** (`com.google.android.gms`) — supported on microG ROMs with signature spoofing by setting `gmsCoreVendorGroupId` to `com.google` (and optionally setting `packageName` to `com.google.android.googlequicksearchbox` if not installing side-by-side).
-- A **monolithic** (non-split) Google App APK (`com.google.android.googlequicksearchbox`) — verified on both `17.32.82.sa.arm64` and `17.83.19.sa.arm64`.
+- A **monolithic** (non-split) Google App APK (`com.google.android.googlequicksearchbox`) — verified on `17.32.82.sa.arm64`, `17.83.19.sa.arm64`, and `17.86.11.sa.arm64`.
 
 ## Usage
 
@@ -64,6 +69,7 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 2. Add GitHub source `kartikbillimoria/gdiscover-morphe` (or enter `https://raw.githubusercontent.com/kartikbillimoria/gdiscover-morphe/main/patches-bundle.json`).
 3. Select **Google** (`com.google.android.googlequicksearchbox`) and provide a monolithic APK.
 4. Ensure **`Allow third-party launchers`**, **`Fix Discover feed pagination`**, **`GmsCore support`**, and **`Launcher relay for link launches`** are selected, then patch & install.
+5. *(Optional, Android 14–17 QPR1 with stock Lawnchair)* Select your Lawnchair APK and enable **`Allow Discover activity starts (Android 14-17 QPR1)`** so card taps can launch activities. Back up your Lawnchair settings first because the re-signed APK requires uninstalling the original before installing.
 
 **Local file import:**
 - Download `gdiscover-morphe-x.y.z.mpp` from [Releases](https://github.com/kartikbillimoria/gdiscover-morphe/releases) and import it directly.
@@ -72,11 +78,20 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 
 ```bash
 java -Xmx8g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.2.0.mpp \
+  --patches gdiscover-morphe-1.3.0.mpp \
   -o google-discover-microg.apk \
   Velvet.apk
 
 adb install google-discover-microg.apk
+```
+
+To patch a Lawnchair APK for Android 14–17 QPR1 card taps:
+```bash
+java -Xmx4g -jar morphe-desktop-2.9.0-all.jar patch \
+  --patches gdiscover-morphe-1.3.0.mpp \
+  -e "Allow Discover activity starts (Android 14-17 QPR1)" \
+  -o lawnchair-patched.apk \
+  Lawnchair.apk
 ```
 
 ### Connecting Your Launcher
@@ -94,7 +109,7 @@ Requires **JDK 21+** (or JDK 17+) and **Android SDK** (`ANDROID_HOME` with `plat
 
 Output bundle (containing both JVM `.class` files for `morphe-desktop` CLI and `classes.dex` for Morphe Manager on Android):
 ```text
-patches/build/libs/gdiscover-morphe-1.2.0.mpp
+patches/build/libs/gdiscover-morphe-1.3.0.mpp
 ```
 
 ## License
