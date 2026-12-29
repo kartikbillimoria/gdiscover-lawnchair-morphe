@@ -52,6 +52,10 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
    - Injects `Context.BIND_ALLOW_ACTIVITY_STARTS` (`0x200`, guarded by `SDK_INT >= 34`) right before `Context.bindService(...)` in Lawnchair's `BaseClientService.connect()` (matched via `"Unable to connect to overlay service"`, safe under R8 obfuscation and `byte`-shrunk `mFlags`).
    - Fixes silent card-tap blocking on Android 14 through Android 17 QPR1 without building Lawnchair from source. For Android 17 QPR2+, use a Lawnchair build containing [LawnchairLauncher/lawnchair#7694](https://github.com/LawnchairLauncher/lawnchair/pull/7694).
 
+6. **`Enable in-app Custom Tabs (experimental)`** *(optional, disabled by default — targets Google App)*
+   - Unlocks **Settings → Other settings → Open web pages in the app** by forcing `isFirstRunDone = true` and minimum Chrome CCT API version `>= 5` (without claiming `>= 7` `ampcct` or `>= 26` features), and returning `AVAILABLE` from the static availability mapper so stale cached state unlocks immediately.
+   - Bypasses Chrome's first-party `extraCommand` (`getSignature`, `isFirstRunDone`) restriction so Discover can open cards as standard Chrome Custom Tabs instead of full Chrome tabs.
+
 ## Prerequisites
 
 - A GmsCore / microG installation signed into your Google account:
@@ -70,6 +74,7 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 3. Select **Google** (`com.google.android.googlequicksearchbox`) and provide a monolithic APK.
 4. Ensure **`Allow third-party launchers`**, **`Fix Discover feed pagination`**, **`GmsCore support`**, and **`Launcher relay for link launches`** are selected, then patch & install.
 5. *(Optional, Android 14–17 QPR1 with stock Lawnchair)* Select your Lawnchair APK and enable **`Allow Discover activity starts (Android 14-17 QPR1)`** so card taps can launch activities. Back up your Lawnchair settings first because the re-signed APK requires uninstalling the original before installing.
+6. *(Optional, experimental)* Enable **`Enable in-app Custom Tabs (experimental)`** when patching Google App to unlock **Profile → Settings → Other settings → Open web pages in the app**.
 
 **Local file import:**
 - Download `gdiscover-morphe-x.y.z.mpp` from [Releases](https://github.com/kartikbillimoria/gdiscover-morphe/releases) and import it directly.
@@ -78,17 +83,19 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 
 ```bash
 java -Xmx8g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.3.0.mpp \
+  --patches gdiscover-morphe-1.4.0.mpp \
   -o google-discover-microg.apk \
   Velvet.apk
 
 adb install google-discover-microg.apk
 ```
 
+To also include experimental in-app Custom Tabs, add `-e "Enable in-app Custom Tabs (experimental)"`.
+
 To patch a Lawnchair APK for Android 14–17 QPR1 card taps:
 ```bash
 java -Xmx4g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.3.0.mpp \
+  --patches gdiscover-morphe-1.4.0.mpp \
   -e "Allow Discover activity starts (Android 14-17 QPR1)" \
   -o lawnchair-patched.apk \
   Lawnchair.apk
@@ -109,7 +116,7 @@ Requires **JDK 21+** (or JDK 17+) and **Android SDK** (`ANDROID_HOME` with `plat
 
 Output bundle (containing both JVM `.class` files for `morphe-desktop` CLI and `classes.dex` for Morphe Manager on Android):
 ```text
-patches/build/libs/gdiscover-morphe-1.3.0.mpp
+patches/build/libs/gdiscover-morphe-1.4.0.mpp
 ```
 
 ## License
