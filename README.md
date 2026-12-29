@@ -72,7 +72,7 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 
 ```bash
 java -Xmx8g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.1.0.mpp \
+  --patches gdiscover-morphe-1.2.0.mpp \
   -o google-discover-microg.apk \
   Velvet.apk
 
@@ -94,7 +94,7 @@ Requires **JDK 21+** (or JDK 17+) and **Android SDK** (`ANDROID_HOME` with `plat
 
 Output bundle (containing both JVM `.class` files for `morphe-desktop` CLI and `classes.dex` for Morphe Manager on Android):
 ```text
-patches/build/libs/gdiscover-morphe-1.1.0.mpp
+patches/build/libs/gdiscover-morphe-1.2.0.mpp
 ```
 
 ## License
