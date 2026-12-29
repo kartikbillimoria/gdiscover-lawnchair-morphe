@@ -1,10 +1,14 @@
-package app.revanced.patches.googleapp.discover
+package app.morphe.patches.googleapp.discover
 
-import app.revanced.patcher.extensions.InstructionExtensions.addInstruction
-import app.revanced.patcher.extensions.InstructionExtensions.instructions
-import app.revanced.patcher.patch.PatchException
-import app.revanced.patcher.patch.bytecodePatch
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.patch.Compatibility
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefByStrings
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -20,24 +24,30 @@ private const val GOOGLEAPP_DEVICE_SCOPE = "com.google.android.libraries.search.
 private const val FLAG_STABLE_TOP_LEVEL_CONTENT_ID = "45619465"
 
 @Suppress("unused")
-val feedPaginationPatch = bytecodePatch(
+val feedPaginationPatch = patch(
     name = "Fix Discover feed pagination",
     description = "Enables the Phenotype flag required for Discover scroll-anchor tracking so loading more cards past page 1 completes instead of stalling the spinner or resetting scroll position.",
 ) {
-    compatibleWith("com.google.android.googlequicksearchbox")
+    compatibleWith(Compatibility(packageName = "com.google.android.googlequicksearchbox", name = "Google"))
 
-    apply {
+    execute {
         var patchedCount = 0
-        val methods = classDefs.methodsByString[FLAG_STABLE_TOP_LEVEL_CONTENT_ID].orEmpty()
-        val byClass = linkedMapOf<String, MutableSet<String>>()
-        for (m in methods) {
-            val sig = "${m.name}(${m.parameterTypes.joinToString("")})${m.returnType}"
-            byClass.getOrPut(m.definingClass) { linkedSetOf() }.add(sig)
+        val candidateClasses = classDefByStrings(FLAG_STABLE_TOP_LEVEL_CONTENT_ID)
+        val byClass = linkedMapOf<ClassDef, MutableSet<String>>()
+        for (classDef in candidateClasses) {
+            for (m in classDef.methods) {
+                val hasFlag = m.implementation?.instructions?.any {
+                    it.stringOrNull() == FLAG_STABLE_TOP_LEVEL_CONTENT_ID
+                } == true
+                if (hasFlag) {
+                    val sig = "${m.name}(${m.parameterTypes.joinToString("")})${m.returnType}"
+                    byClass.getOrPut(classDef) { linkedSetOf() }.add(sig)
+                }
+            }
         }
 
-        for ((classType, methodSigs) in byClass) {
-            val classDef = classDefs[classType] ?: continue
-            val mutableClass = proxy(classDef).mutableClass
+        for ((classDef, methodSigs) in byClass) {
+            val mutableClass = mutableClassDefBy(classDef)
             for (method in mutableClass.methods) {
                 val sig = "${method.name}(${method.parameterTypes.joinToString("")})${method.returnType}"
                 if (sig !in methodSigs) continue

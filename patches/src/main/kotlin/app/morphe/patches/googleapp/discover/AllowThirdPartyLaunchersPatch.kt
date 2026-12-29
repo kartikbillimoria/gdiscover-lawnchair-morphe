@@ -1,9 +1,12 @@
-package app.revanced.patches.googleapp.discover
+package app.morphe.patches.googleapp.discover
 
-import app.revanced.patcher.extensions.InstructionExtensions.addInstruction
-import app.revanced.patcher.extensions.InstructionExtensions.instructions
-import app.revanced.patcher.patch.PatchException
-import app.revanced.patcher.patch.bytecodePatch
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.patch.Compatibility
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
@@ -13,17 +16,17 @@ private const val DRAWER_OVERLAY_SERVICE =
     "Lcom/google/android/apps/gsa/nowoverlayservice/DrawerOverlayService;"
 
 @Suppress("unused")
-val allowThirdPartyLaunchersPatch = bytecodePatch(
+val allowThirdPartyLaunchersPatch = patch(
     name = "Allow third-party launchers",
     description = "Allows non-system third-party launchers (e.g. Lawnchair, Nova) to bind to Google Discover (DrawerOverlayService) without root or FLAG_DEBUGGABLE.",
 ) {
-    compatibleWith("com.google.android.googlequicksearchbox")
+    compatibleWith(Compatibility(packageName = "com.google.android.googlequicksearchbox", name = "Google"))
 
-    apply {
-        val serviceClass = classDefs[DRAWER_OVERLAY_SERVICE]
+    execute {
+        val serviceClass = classDefByOrNull(DRAWER_OVERLAY_SERVICE)
             ?: throw PatchException("Could not find $DRAWER_OVERLAY_SERVICE")
 
-        val mutableClass = proxy(serviceClass).mutableClass
+        val mutableClass = mutableClassDefBy(serviceClass)
         val onBind = mutableClass.methods.firstOrNull { method ->
             method.name == "onBind" &&
                 method.parameterTypes == listOf("Landroid/content/Intent;") &&

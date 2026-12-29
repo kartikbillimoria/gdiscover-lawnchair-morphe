@@ -1,19 +1,18 @@
-rootProject.name = "gdiscover-revanced"
+rootProject.name = "gdiscover-morphe"
 
 pluginManagement {
     repositories {
         gradlePluginPortal()
-        mavenCentral()
         google()
     }
 }
 
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories {
-        mavenCentral()
-        google()
-    }
+plugins {
+    id("software.morphe.patches") version "2.3.1"
 }
 
-include(":patches")
+configure<app.morphe.patches.gradle.SettingsExtension> {
+    extensions {
+        projectsPath = null
+    }
+}

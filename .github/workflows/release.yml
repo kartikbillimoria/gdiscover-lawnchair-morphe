@@ -41,30 +41,45 @@ jobs:
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "created_at=$NOW" >> "$GITHUB_OUTPUT"
 
-      - name: Build .rvp patch bundle
-        run: ./gradlew --no-daemon :patches:buildRvp -PreleaseVersion="${{ steps.ver.outputs.version }}"
+      - name: Build .mpp patch bundle
+        env:
+          MORPHE_SIGNING_KEY: ${{ secrets.MORPHE_SIGNING_KEY }}
+        run: ./gradlew --no-daemon :patches:buildAndroid -PreleaseVersion="${{ steps.ver.outputs.version }}"
 
-      - name: Verify bundle with revanced-cli
+      - name: Verify bundle with morphe-desktop CLI
         run: |
-          java -jar build/revanced-cli/revanced-cli-6.0.0-all.jar \
-            list-patches -p "patches/build/libs/gdiscover-revanced-${{ steps.ver.outputs.version }}.rvp" -b --options --packages
+          MORPHE_CLI_VERSION="2.9.0"
+          CLI_JAR="$RUNNER_TEMP/morphe-desktop-${MORPHE_CLI_VERSION}-all.jar"
+          curl -fsSL -o "$CLI_JAR" \
+            "https://github.com/MorpheApp/morphe-cli/releases/download/v${MORPHE_CLI_VERSION}/morphe-desktop-${MORPHE_CLI_VERSION}-all.jar"
+          java -jar "$CLI_JAR" list-patches \
+            --patches "patches/build/libs/gdiscover-morphe-${{ steps.ver.outputs.version }}.mpp" \
+            --with-options --with-packages
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          RVP="patches/build/libs/gdiscover-revanced-${{ steps.ver.outputs.version }}.rvp"
-          gh release create "${{ steps.ver.outputs.tag }}" "$RVP" \
-            --title "gdiscover-revanced ${{ steps.ver.outputs.tag }}" \
-            --notes "ReVanced patch bundle for side-by-side Google App Discover (-1) integration via ReVanced GmsCore. Works with ReVanced Manager 2.6+ and revanced-cli 6.0+." \
-            || gh release upload "${{ steps.ver.outputs.tag }}" "$RVP" --clobber
+          MPP="patches/build/libs/gdiscover-morphe-${{ steps.ver.outputs.version }}.mpp"
+          ASSETS=("$MPP")
+          if [ -f "${MPP}.asc" ]; then
+            ASSETS+=("${MPP}.asc")
+          fi
+          gh release create "${{ steps.ver.outputs.tag }}" "${ASSETS[@]}" \
+            --title "gdiscover-morphe ${{ steps.ver.outputs.tag }}" \
+            --notes "Morphe patch bundle for side-by-side Google App Discover (-1) integration via Morphe MicroG / ReVanced GmsCore / upstream microG. Works with Morphe Manager and morphe-desktop CLI 2.9+." \
+            || gh release upload "${{ steps.ver.outputs.tag }}" "${ASSETS[@]}" --clobber
 
-      - name: Update patches-bundle.json on main for ReVanced Manager auto-updates
+      - name: Update patches-bundle.json on main for Morphe Manager auto-updates
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
           VER="${{ steps.ver.outputs.version }}"
           CREATED="${{ steps.ver.outputs.created_at }}"
-          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/gdiscover-revanced-${VER}.rvp"
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/gdiscover-morphe-${VER}.mpp"
+          SIG_URL=""
+          if [ -f "patches/build/libs/gdiscover-morphe-${VER}.mpp.asc" ]; then
+            SIG_URL="${URL}.asc"
+          fi
           git fetch origin main
           git checkout main
           cat <<EOF > patches-bundle.json
@@ -72,7 +87,8 @@ jobs:
             "version": "${TAG}",
             "created_at": "${CREATED}",
             "description": "Allow third-party launchers + GmsCore support + Discover feed pagination fix + launcher-relay for card link launches (Android 17 QPR2 BAL).",
-            "download_url": "${URL}"
+            "download_url": "${URL}",
+            "signature_download_url": "${SIG_URL}"
           }
           EOF
           git config user.name "github-actions[bot]"

@@ -1,18 +1,29 @@
-package app.revanced.patches.googleapp.discover
+package app.morphe.patches.googleapp.discover
 
-import app.revanced.patcher.extensions.InstructionExtensions.addInstructions
-import app.revanced.patcher.extensions.InstructionExtensions.instructions
-import app.revanced.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.revanced.patcher.fingerprint
-import app.revanced.patcher.patch.PatchException
-import app.revanced.patcher.patch.booleanOption
-import app.revanced.patcher.patch.bytecodePatch
-import app.revanced.patcher.patch.resourcePatch
-import app.revanced.patcher.patch.stringOption
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.StringComparisonType
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.patch.Compatibility
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.booleanOption
+import app.morphe.patcher.patch.classDefByStrings
+import app.morphe.patcher.patch.classDefForEach
+import app.morphe.patcher.patch.decode
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.getAllClassesWithStrings
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
+import app.morphe.patcher.patch.stringOption
+import app.morphe.patcher.string
+import app.morphe.patcher.util.proxy.mutableTypes.encodedValue.MutableStringEncodedValue
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
+import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
@@ -30,20 +41,21 @@ private val renamedPermissions = mutableMapOf<String, String>()
 
 private val gmsVendorGroupIdOption = stringOption(
     key = "gmsCoreVendorGroupId",
-    default = "app.revanced",
+    default = "app.morphe",
     values = mapOf(
-        "ReVanced GmsCore" to "app.revanced",
+        "Morphe MicroG (8.0+)" to "app.morphe",
+        "ReVanced GmsCore / Legacy MicroG-RE" to "app.revanced",
         "microG GmsCore (upstream / ROM)" to "com.google",
         "Vanced microG" to "com.mgoogle",
     ),
     title = "GmsCore vendor group ID",
-    description = "The vendor group ID of your GmsCore / microG installation (app.revanced for ReVanced GmsCore, com.google for upstream microG GmsCore).",
+    description = "The vendor group ID of your GmsCore / microG installation (app.morphe for Morphe MicroG 8.0+, app.revanced for ReVanced GmsCore / legacy MicroG-RE, com.google for upstream microG GmsCore).",
     required = true,
 )
 
 private val targetPackageNameOption = stringOption(
     key = "packageName",
-    default = "app.revanced.android.googlequicksearchbox",
+    default = "app.morphe.android.googlequicksearchbox",
     title = "Package name",
     description = "Package name for the side-by-side Google Discover provider.",
     required = true,
@@ -57,30 +69,30 @@ private val discoverOnlyModeOption = booleanOption(
     required = true,
 )
 
-private val googlePlayServicesAvailableFingerprint = fingerprint {
-    accessFlags(AccessFlags.PUBLIC, AccessFlags.STATIC)
-    returns("I")
-    parameters("Landroid/content/Context;", "I")
-    strings(
-        "GooglePlayServicesUtil",
-        "requires Google Play services, but their signature is invalid.",
-    )
-}
+private val googlePlayServicesAvailableFingerprint = Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    returnType = "I",
+    parameters = listOf("Landroid/content/Context;", "I"),
+    strings = listOf(
+        string("GooglePlayServicesUtil", comparison = StringComparisonType.CONTAINS),
+        string("requires Google Play services, but their signature is invalid.", comparison = StringComparisonType.CONTAINS),
+    ),
+)
 
-private val googleSignatureVerifierPackageInfoFingerprint = fingerprint {
-    accessFlags(AccessFlags.PUBLIC, AccessFlags.STATIC)
-    returns("Z")
-    parameters("Landroid/content/pm/PackageInfo;", "Z")
-    strings(
-        "GoogleSignatureVerifier",
-        "package info is not set correctly",
-    )
-}
+private val googleSignatureVerifierPackageInfoFingerprint = Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    returnType = "Z",
+    parameters = listOf("Landroid/content/pm/PackageInfo;", "Z"),
+    strings = listOf(
+        string("GoogleSignatureVerifier", comparison = StringComparisonType.CONTAINS),
+        string("package info is not set correctly", comparison = StringComparisonType.CONTAINS),
+    ),
+)
 
-private val gmsCoreManifestPatch = resourcePatch(
-    description = "Rewrites AndroidManifest.xml for side-by-side MicroG / ReVanced GmsCore installation.",
+private val gmsCoreManifestPatch = patch(
+    description = "Rewrites AndroidManifest.xml for side-by-side MicroG / Morphe MicroG / ReVanced GmsCore installation.",
 ) {
-    apply {
+    execute {
         val vendor = gmsVendorGroupIdOption.value!!
         val newPkg = targetPackageNameOption.value!!
         val discoverOnly = discoverOnlyModeOption.value!!
@@ -253,50 +265,36 @@ private val gmsCoreManifestPatch = resourcePatch(
             }
         }
 
-        // 8. Strip Android 17 (SDK 37) attributes/refs unsupported by apktool's bundled SDK 35 framework
-        val resDir = get("res", copy = false)
-        if (resDir.isDirectory) {
-            resDir.listFiles { f -> f.isDirectory && f.name.startsWith("xml") }?.forEach { xmlDir ->
-                xmlDir.listFiles { f -> f.isFile && f.name.startsWith("voice_interaction_service") && f.name.endsWith(".xml") }
-                    ?.forEach { xmlFile ->
-                        val text = xmlFile.readText()
-                        val cleaned = text
-                            .replace(Regex("""\s+android:usesAssistData="[^"]*""""), "")
-                            .replace(Regex("""\s+android:usesAssistScreenshots="[^"]*""""), "")
-                            .replace(Regex("""\s+android:usesAssistStructureScreenContent="[^"]*""""), "")
-                        if (cleaned != text) {
-                            xmlFile.writeText(cleaned)
-                        }
-                    }
-            }
-            // In SDK 37 APKs (e.g. 17.83.19), values-v37/*.xml references new android:color/* tokens
-            // that are private in apktool's SDK 35 framework unless prefixed with @*android:
-            resDir.listFiles { f -> f.isDirectory && (f.name.endsWith("-v36") || f.name.endsWith("-v37")) }?.forEach { dir ->
-                dir.listFiles { f -> f.isFile && f.name.endsWith(".xml") }?.forEach { xmlFile ->
-                    val text = xmlFile.readText()
-                    val fixed = text.replace("@android:color/", "@*android:color/")
-                    if (fixed != text) {
-                        xmlFile.writeText(fixed)
-                    }
-                }
+        // 8. Strip Android 17 (SDK 37) voice interaction attributes unsupported by older resource frameworks
+        val voiceXmlPaths = decode("res/xml*/voice_interaction_service*.xml")
+        for (path in voiceXmlPaths) {
+            val xmlFile = resourceFile(path)
+            if (!xmlFile.isFile) continue
+            val text = xmlFile.readText()
+            val cleaned = text
+                .replace(Regex("""\s+android:usesAssistData="[^"]*""""), "")
+                .replace(Regex("""\s+android:usesAssistScreenshots="[^"]*""""), "")
+                .replace(Regex("""\s+android:usesAssistStructureScreenContent="[^"]*""""), "")
+            if (cleaned != text) {
+                xmlFile.writeText(cleaned)
             }
         }
     }
 }
 
 @Suppress("unused")
-val gmsCoreSupportPatch = bytecodePatch(
+val gmsCoreSupportPatch = patch(
     name = "GmsCore support",
-    description = "Allows Google App to run side-by-side with stock Google App using ReVanced GmsCore / MicroG for Discover feed authentication.",
+    description = "Allows Google App to run side-by-side with stock Google App using Morphe MicroG / ReVanced GmsCore / MicroG for Discover feed authentication.",
 ) {
-    compatibleWith(ORIGINAL_PACKAGE)
+    compatibleWith(Compatibility(packageName = ORIGINAL_PACKAGE, name = "Google"))
     dependsOn(gmsCoreManifestPatch)
 
     gmsVendorGroupIdOption()
     targetPackageNameOption()
     discoverOnlyModeOption()
 
-    apply {
+    execute {
         val vendor = gmsVendorGroupIdOption.value!!
         val newPkg = targetPackageNameOption.value!!
         val gmsPkg = "$vendor.android.gms"
@@ -331,32 +329,46 @@ val gmsCoreSupportPatch = bytecodePatch(
         val procHashReplacements = mutableMapOf<Int, Int>()
         if (newPkg != ORIGINAL_PACKAGE) {
             val procPrefix = "$ORIGINAL_PACKAGE:"
-            for (str in classDefs.methodsByString.keys) {
-                if (str.startsWith(procPrefix)) {
-                    val replaced = newPkg + str.substring(ORIGINAL_PACKAGE.length)
-                    stringReplacements[str] = replaced
-                    procHashReplacements[str.hashCode()] = replaced.hashCode()
+            for (classDef in getAllClassesWithStrings()) {
+                for (m in classDef.methods) {
+                    val insns = m.implementation?.instructions ?: continue
+                    for (insn in insns) {
+                        if (insn.opcode != Opcode.CONST_STRING && insn.opcode != Opcode.CONST_STRING_JUMBO) continue
+                        val str = ((insn as ReferenceInstruction).reference as? StringReference)?.string ?: continue
+                        if (str.startsWith(procPrefix) && str !in stringReplacements) {
+                            val replaced = newPkg + str.substring(ORIGINAL_PACKAGE.length)
+                            stringReplacements[str] = replaced
+                            procHashReplacements[str.hashCode()] = replaced.hashCode()
+                        }
+                    }
                 }
             }
         }
         // Drop no-op replacements (e.g. when gmsCoreVendorGroupId == "com.google" for upstream microG)
         stringReplacements.entries.removeAll { it.key == it.value }
 
-        // Fast O(1) lookup via methodsByString instead of scanning every instruction of all 13 DEX files!
-        val methodsByString = classDefs.methodsByString
-        val methodsToPatch = linkedMapOf<String, MutableSet<String>>() // classType -> method keys
-
+        // Fast O(1) lookup via classDefByStrings instead of scanning every instruction of all 13 DEX files!
+        val candidateClasses = linkedSetOf<ClassDef>()
         for (oldStr in stringReplacements.keys) {
-            val methods = methodsByString[oldStr] ?: continue
-            for (m in methods) {
-                val key = "${m.name}(${m.parameterTypes.joinToString("")})${m.returnType}"
-                methodsToPatch.getOrPut(m.definingClass) { linkedSetOf() }.add(key)
+            candidateClasses.addAll(classDefByStrings(oldStr))
+        }
+
+        val methodsToPatch = linkedMapOf<ClassDef, MutableSet<String>>() // classDef -> method keys
+        for (classDef in candidateClasses) {
+            for (m in classDef.methods) {
+                val hasTargetString = m.implementation?.instructions?.any { insn ->
+                    (insn.opcode == Opcode.CONST_STRING || insn.opcode == Opcode.CONST_STRING_JUMBO) &&
+                        ((insn as ReferenceInstruction).reference as? StringReference)?.string in stringReplacements
+                } == true
+                if (hasTargetString) {
+                    val key = "${m.name}(${m.parameterTypes.joinToString("")})${m.returnType}"
+                    methodsToPatch.getOrPut(classDef) { linkedSetOf() }.add(key)
+                }
             }
         }
 
-        for ((classType, methodKeys) in methodsToPatch) {
-            val classDef = classDefs[classType] ?: continue
-            val mutableClass = proxy(classDef).mutableClass
+        for ((classDef, methodKeys) in methodsToPatch) {
+            val mutableClass = mutableClassDefBy(classDef)
             for (method in mutableClass.methods) {
                 val key = "${method.name}(${method.parameterTypes.joinToString("")})${method.returnType}"
                 if (key !in methodKeys) continue
@@ -391,19 +403,22 @@ val gmsCoreSupportPatch = bytecodePatch(
         }
 
         // Also rewrite any static final String field initializers matching stringReplacements
-        for (classDef in classDefs.toList()) {
+        val matchingFieldClasses = mutableListOf<ClassDef>()
+        classDefForEach { classDef ->
             val hasMatch = classDef.staticFields.any { f ->
                 val v = (f.initialValue as? StringEncodedValue)?.value
                 v != null && v in stringReplacements
             }
-            if (!hasMatch) continue
-            val mutableClass = proxy(classDef).mutableClass
+            if (hasMatch) matchingFieldClasses.add(classDef)
+        }
+        for (classDef in matchingFieldClasses) {
+            val mutableClass = mutableClassDefBy(classDef)
             for (field in mutableClass.staticFields) {
                 val oldVal = (field.initialValue as? StringEncodedValue)?.value ?: continue
                 val newVal = stringReplacements[oldVal] ?: continue
                 field.initialValue =
-                    app.revanced.com.android.tools.smali.dexlib2.iface.value.MutableStringEncodedValue(
-                        com.android.tools.smali.dexlib2.immutable.value.ImmutableStringEncodedValue(newVal)
+                    MutableStringEncodedValue(
+                        com.android.tools.smali.dexlib2.immutable.value.ImmutableStringEncodedValue(newVal),
                     )
             }
         }
@@ -420,14 +435,19 @@ val gmsCoreSupportPatch = bytecodePatch(
         } ?: throw PatchException("Failed to match GooglePlayServicesUtilLight.isGooglePlayServicesAvailable")
 
         // 3. Bypass GoogleSignatureVerifier checks (accept GmsCore signature)
-        val gsvImmutableMethod = methodsByString["package info is not set correctly"]
-            ?.firstOrNull { m ->
-                m.returnType == "Z" &&
-                    m.parameterTypes == listOf("Landroid/content/pm/PackageInfo;", "Z")
+        val gsvClassDef = classDefByStrings("package info is not set correctly")
+            .firstOrNull { cDef ->
+                cDef.methods.any { m ->
+                    m.returnType == "Z" &&
+                        m.parameterTypes == listOf("Landroid/content/pm/PackageInfo;", "Z") &&
+                        m.implementation?.instructions?.any { insn ->
+                            (insn.opcode == Opcode.CONST_STRING || insn.opcode == Opcode.CONST_STRING_JUMBO) &&
+                                ((insn as ReferenceInstruction).reference as? StringReference)?.string ==
+                                "package info is not set correctly"
+                        } == true
+                }
             } ?: throw PatchException("Failed to match GoogleSignatureVerifier")
-        val gsvClassDef = classDefs[gsvImmutableMethod.definingClass]
-            ?: throw PatchException("Failed to load GoogleSignatureVerifier class ${gsvImmutableMethod.definingClass}")
-        val gsvMutableClass = proxy(gsvClassDef).mutableClass
+        val gsvMutableClass = mutableClassDefBy(gsvClassDef)
         for (m in gsvMutableClass.methods) {
             if (m.returnType == "Z" && (
                     m.parameterTypes == listOf("Landroid/content/pm/PackageInfo;", "Z") ||
@@ -447,15 +467,24 @@ val gmsCoreSupportPatch = bytecodePatch(
 
         // 4. Disable GMS Compliance kill-switch ("Checking for device compliance...") which
         // otherwise disables all 193 services/receivers/providers 1 second after startup.
-        val complianceMethods = methodsByString["Checking for device compliance..."].orEmpty()
-        for (orig in complianceMethods) {
-            if (orig.returnType != "V") continue
-            val cDef = classDefs[orig.definingClass] ?: continue
-            val mClass = proxy(cDef).mutableClass
-            val m = mClass.methods.firstOrNull {
-                it.name == orig.name && it.parameterTypes == orig.parameterTypes && it.returnType == "V"
-            } ?: continue
-            m.addInstructions(0, "return-void")
+        val complianceClasses = classDefByStrings("Checking for device compliance...")
+        for (cDef in complianceClasses) {
+            val matchingSigs = cDef.methods.filter { m ->
+                m.returnType == "V" &&
+                    m.implementation?.instructions?.any { insn ->
+                        (insn.opcode == Opcode.CONST_STRING || insn.opcode == Opcode.CONST_STRING_JUMBO) &&
+                            ((insn as ReferenceInstruction).reference as? StringReference)?.string ==
+                            "Checking for device compliance..."
+                    } == true
+            }.map { it.name to it.parameterTypes }
+            if (matchingSigs.isEmpty()) continue
+            val mClass = mutableClassDefBy(cDef)
+            for ((name, paramTypes) in matchingSigs) {
+                val m = mClass.methods.firstOrNull {
+                    it.name == name && it.parameterTypes == paramTypes && it.returnType == "V"
+                } ?: continue
+                m.addInstructions(0, "return-void")
+            }
         }
     }
 }

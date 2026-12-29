@@ -21,10 +21,15 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platforms"
 
-      - name: Build .rvp patch bundle
-        run: ./gradlew --no-daemon :patches:buildRvp
+      - name: Build .mpp patch bundle
+        run: ./gradlew --no-daemon :patches:buildAndroid
 
-      - name: Verify bundle with revanced-cli
+      - name: Verify bundle with morphe-desktop CLI
         run: |
-          java -jar build/revanced-cli/revanced-cli-6.0.0-all.jar \
-            list-patches -p patches/build/libs/gdiscover-revanced-*.rvp -b --options --packages
+          MORPHE_CLI_VERSION="2.9.0"
+          CLI_JAR="$RUNNER_TEMP/morphe-desktop-${MORPHE_CLI_VERSION}-all.jar"
+          curl -fsSL -o "$CLI_JAR" \
+            "https://github.com/MorpheApp/morphe-cli/releases/download/v${MORPHE_CLI_VERSION}/morphe-desktop-${MORPHE_CLI_VERSION}-all.jar"
+          java -jar "$CLI_JAR" list-patches \
+            --patches patches/build/libs/gdiscover-morphe-*.mpp \
+            --with-options --with-packages
