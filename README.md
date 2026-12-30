@@ -56,6 +56,10 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
    - Unlocks **Settings → Other settings → Open web pages in the app** by forcing `isFirstRunDone = true` and minimum Chrome CCT API version `>= 5` (without claiming `>= 7` `ampcct` or `>= 26` features), and returning `AVAILABLE` from the static availability mapper so stale cached state unlocks immediately.
    - Bypasses Chrome's first-party `extraCommand` (`getSignature`, `isFirstRunDone`) restriction so Discover can open cards as standard Chrome Custom Tabs instead of full Chrome tabs.
 
+7. **`Open web searches in Custom Tabs`** *(optional, disabled by default — targets Lawnchair)*
+   - Supports `app.lawnchair`, `app.lawnchair.nightly`, `app.lawnchair.play`, and `app.lawnchair.debug`.
+   - Adds the standard Custom Tabs session extra (`android.support.customtabs.extra.SESSION` = `null` `IBinder`) to Lawnchair's `QsbSearchProvider.createWebsiteIntent()` (also dropping `FLAG_ACTIVITY_CLEAR_TASK`) and inlined `SearchTargetFactory.createWebSuggestionsTarget()` so dock search website launches and App Search web suggestions open in an in-app Custom Tab instead of a full browser tab.
+
 ## Prerequisites
 
 - A GmsCore / microG installation signed into your Google account:
@@ -83,7 +87,7 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 
 ```bash
 java -Xmx8g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.4.0.mpp \
+  --patches gdiscover-morphe-1.5.0.mpp \
   -o google-discover-microg.apk \
   Velvet.apk
 
@@ -95,11 +99,13 @@ To also include experimental in-app Custom Tabs, add `-e "Enable in-app Custom T
 To patch a Lawnchair APK for Android 14–17 QPR1 card taps:
 ```bash
 java -Xmx4g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.4.0.mpp \
+  --patches gdiscover-morphe-1.5.0.mpp \
   -e "Allow Discover activity starts (Android 14-17 QPR1)" \
   -o lawnchair-patched.apk \
   Lawnchair.apk
 ```
+
+To also open Lawnchair's own search bar website launches and App Search web suggestions in Custom Tabs, add `-e "Open web searches in Custom Tabs"`.
 
 ### Connecting Your Launcher
 
@@ -116,7 +122,7 @@ Requires **JDK 21+** (or JDK 17+) and **Android SDK** (`ANDROID_HOME` with `plat
 
 Output bundle (containing both JVM `.class` files for `morphe-desktop` CLI and `classes.dex` for Morphe Manager on Android):
 ```text
-patches/build/libs/gdiscover-morphe-1.4.0.mpp
+patches/build/libs/gdiscover-morphe-1.5.0.mpp
 ```
 
 ## License
