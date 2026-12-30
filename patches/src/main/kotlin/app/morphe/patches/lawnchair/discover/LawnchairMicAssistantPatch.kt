@@ -4,6 +4,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.patch.classDefByStrings
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
@@ -144,6 +145,71 @@ val lawnchairMicAssistantPatch = patch(
         }
 
         voiceMethod.addInstructions(0, smaliBlock)
+
+        // Upstream Lawnchair bug: in search_container_all_apps.xml, FallbackSearchInputView (EditText)
+        // sits on top of qsb_shell with only 16dp + 28dp = 44dp end clearance, while MIC occupies
+        // 56dp..112dp from the right edge (next to 56dp LENS at 6dp..62dp). Raise marginEnd to 100dp
+        // (116dp total) on both input and hint so taps on MIC (and LENS/CLEAR) reach qsb_shell.
+        val allAppsClassDef = classDefByOrNull("Lapp/lawnchair/allapps/AllAppsSearchInput;")
+        if (allAppsClassDef != null) {
+            val inputField = allAppsClassDef.instanceFields.firstOrNull {
+                it.type == "Lapp/lawnchair/allapps/FallbackSearchInputView;"
+            }
+            val hintField = allAppsClassDef.instanceFields.firstOrNull {
+                it.type == "Landroid/widget/TextView;"
+            }
+            val allAppsClass = mutableClassDefBy(allAppsClassDef)
+            val onFinishInflate = allAppsClass.methods.firstOrNull {
+                it.name == "onFinishInflate" && it.parameterTypes.isEmpty() && it.returnType == "V"
+            }
+            if (inputField != null && onFinishInflate != null) {
+                val retIdx = onFinishInflate.instructions.indexOfFirst { it.opcode == Opcode.RETURN_VOID }
+                if (retIdx > 0) {
+                    val hintBlock = if (hintField != null) {
+                        """
+                            iget-object t1, p0, ${hintField.definingClass}->${hintField.name}:${hintField.type}
+                            if-eqz t1, :skip_hint_margin
+                            invoke-virtual {t1}, Landroid/view/View;->getLayoutParams()Landroid/view/ViewGroup${'$'}LayoutParams;
+                            move-result-object t2
+                            instance-of t3, t2, Landroid/view/ViewGroup${'$'}MarginLayoutParams;
+                            if-eqz t3, :skip_hint_margin
+                            check-cast t2, Landroid/view/ViewGroup${'$'}MarginLayoutParams;
+                            invoke-virtual {t2, t0}, Landroid/view/ViewGroup${'$'}MarginLayoutParams;->setMarginEnd(I)V
+                            invoke-virtual {t1, t2}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup${'$'}LayoutParams;)V
+                            :skip_hint_margin
+                            nop
+                        """.trimIndent()
+                    } else {
+                        ""
+                    }
+                    onFinishInflate.addInstructions(
+                        retIdx,
+                        """
+                            invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+                            move-result-object t0
+                            invoke-virtual {t0}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+                            move-result-object t0
+                            const/4 t1, 0x1
+                            const/high16 t2, 0x42c80000
+                            invoke-static {t1, t2, t0}, Landroid/util/TypedValue;->applyDimension(IFLandroid/util/DisplayMetrics;)F
+                            move-result t0
+                            float-to-int t0, t0
+                            iget-object t1, p0, ${inputField.definingClass}->${inputField.name}:${inputField.type}
+                            if-eqz t1, :skip_input_margin
+                            invoke-virtual {t1}, Landroid/view/View;->getLayoutParams()Landroid/view/ViewGroup${'$'}LayoutParams;
+                            move-result-object t2
+                            instance-of t3, t2, Landroid/view/ViewGroup${'$'}MarginLayoutParams;
+                            if-eqz t3, :skip_input_margin
+                            check-cast t2, Landroid/view/ViewGroup${'$'}MarginLayoutParams;
+                            invoke-virtual {t2, t0}, Landroid/view/ViewGroup${'$'}MarginLayoutParams;->setMarginEnd(I)V
+                            invoke-virtual {t1, t2}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup${'$'}LayoutParams;)V
+                            :skip_input_margin
+                            $hintBlock
+                        """.trimIndent(),
+                    )
+                }
+            }
+        }
     }
 }
 
