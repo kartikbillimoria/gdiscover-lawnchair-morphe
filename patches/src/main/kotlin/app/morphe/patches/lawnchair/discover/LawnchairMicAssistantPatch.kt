@@ -163,9 +163,28 @@ val lawnchairMicAssistantPatch = patch(
                 it.name == "onFinishInflate" && it.parameterTypes.isEmpty() && it.returnType == "V"
             }
             if (inputField != null && onFinishInflate != null) {
-                val retIdx = onFinishInflate.instructions.indexOfFirst { it.opcode == Opcode.RETURN_VOID }
-                if (retIdx > 0) {
-                    val hintBlock = if (hintField != null) {
+                // Insert right after input (and hint) are assigned — NOT before return-void, where R8
+                // reuses p0 for LayoutParams (VerifyError) and hideSearchBar == false jumps over it.
+                val insns = onFinishInflate.instructions
+                val inputPutIdx = insns.indexOfFirst { insn ->
+                    insn.opcode == Opcode.IPUT_OBJECT &&
+                        ((insn as? ReferenceInstruction)?.reference as? FieldReference)?.let {
+                            it.definingClass == inputField.definingClass && it.name == inputField.name
+                        } == true
+                }
+                val hintPutIdx = if (hintField != null) {
+                    insns.indexOfFirst { insn ->
+                        insn.opcode == Opcode.IPUT_OBJECT &&
+                            ((insn as? ReferenceInstruction)?.reference as? FieldReference)?.let {
+                                it.definingClass == hintField.definingClass && it.name == hintField.name
+                            } == true
+                    }
+                } else {
+                    -1
+                }
+                val insertIdx = maxOf(inputPutIdx, hintPutIdx) + 1
+                if (inputPutIdx >= 0 && insertIdx > 0 && insertIdx < insns.size) {
+                    val hintBlock = if (hintField != null && hintPutIdx >= 0) {
                         """
                             iget-object t1, p0, ${hintField.definingClass}->${hintField.name}:${hintField.type}
                             if-eqz t1, :skip_hint_margin
@@ -183,7 +202,7 @@ val lawnchairMicAssistantPatch = patch(
                         ""
                     }
                     onFinishInflate.addInstructions(
-                        retIdx,
+                        insertIdx,
                         """
                             invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
                             move-result-object t0

@@ -94,7 +94,7 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 
 ```bash
 java -Xmx8g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.6.1.mpp \
+  --patches gdiscover-morphe-1.6.2.mpp \
   -o google-discover-microg.apk \
   Velvet.apk
 
@@ -106,7 +106,7 @@ To also include experimental in-app Custom Tabs, add `-e "Enable in-app Custom T
 To patch a Lawnchair APK for Android 14–17 QPR1 card taps:
 ```bash
 java -Xmx4g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.6.1.mpp \
+  --patches gdiscover-morphe-1.6.2.mpp \
   -e "Allow Discover activity starts (Android 14-17 QPR1)" \
   -o lawnchair-patched.apk \
   Lawnchair.apk
@@ -129,7 +129,7 @@ Requires **JDK 21+** (or JDK 17+) and **Android SDK** (`ANDROID_HOME` with `plat
 
 Output bundle (containing both JVM `.class` files for `morphe-desktop` CLI and `classes.dex` for Morphe Manager on Android):
 ```text
-patches/build/libs/gdiscover-morphe-1.6.1.mpp
+patches/build/libs/gdiscover-morphe-1.6.2.mpp
 ```
 
 ## License
