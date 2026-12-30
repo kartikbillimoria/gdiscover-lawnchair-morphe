@@ -73,7 +73,7 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
   - **[Morphe MicroG (8.0+)](https://github.com/MorpheApp/MicroG-RE)** (`app.morphe.android.gms`) — recommended on stock Android alongside Google Play Services (works out of the box with default options).
   - **[ReVanced GmsCore](https://github.com/ReVanced/GmsCore)** / legacy MicroG-RE (`app.revanced.android.gms`) — supported by setting `gmsCoreVendorGroupId` to `app.revanced` (and optionally `packageName` to `app.revanced.android.googlequicksearchbox`).
   - **[microG GmsCore](https://github.com/microg/GmsCore)** (`com.google.android.gms`) — supported on microG ROMs with signature spoofing by setting `gmsCoreVendorGroupId` to `com.google` (and optionally setting `packageName` to `com.google.android.googlequicksearchbox` if not installing side-by-side).
-- A **monolithic** (non-split) Google App APK (`com.google.android.googlequicksearchbox`) — verified on `17.32.82.sa.arm64`, `17.83.19.sa.arm64`, and `17.86.11.sa.arm64`.
+- A **monolithic** (non-split) Google App APK (`com.google.android.googlequicksearchbox`) — verified on `17.32.82.sa.arm64`, `17.83.19.sa.arm64`, `17.86.11.sa.arm64`, and `17.88.13.sa.arm64`.
 
 ## Usage
 
