@@ -67,6 +67,10 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
    - Option: `micMode` (default: `gemini_gateway` → Google App's exported `GeminiGatewayActivity` via `com.samsung.android.intent.action.AI_ASSIST`; presets for `voice_assist` → `ACTION_VOICE_ASSIST`, `assist` → `ACTION_ASSIST`, and `gemini_app` → `com.google.android.apps.bard`). Only affects the Google provider; other search providers keep `ACTION_VOICE_COMMAND`.
    - Also fixes the opened search window (`AllAppsSearchInput`) mic button being covered by the `EditText` overlay (`search_container_all_apps.xml` only leaves `44dp` end clearance while `MIC` sits at `56dp–112dp`) by raising `marginEnd` to `100dp` on both `input` and `hint` in `onFinishInflate()`.
 
+9. **`Put web search before Play Store search`** *(optional, disabled by default — targets Lawnchair)*
+   - Supports `app.lawnchair`, `app.lawnchair.nightly`, `app.lawnchair.play`, and `app.lawnchair.debug`.
+   - Swaps the App Search action rows in `ActionsSectionBuilder.build()` (via `Collections.swap(targets, 0, 1)` when both rows are present) so **"Search on Google"** appears first and **"Search for more apps"** appears second.
+
 ## Prerequisites
 
 - A GmsCore / microG installation signed into your Google account:
@@ -94,7 +98,7 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 
 ```bash
 java -Xmx8g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.6.2.mpp \
+  --patches gdiscover-morphe-1.7.0.mpp \
   -o google-discover-microg.apk \
   Velvet.apk
 
@@ -106,7 +110,7 @@ To also include experimental in-app Custom Tabs, add `-e "Enable in-app Custom T
 To patch a Lawnchair APK for Android 14–17 QPR1 card taps:
 ```bash
 java -Xmx4g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.6.2.mpp \
+  --patches gdiscover-morphe-1.7.0.mpp \
   -e "Allow Discover activity starts (Android 14-17 QPR1)" \
   -o lawnchair-patched.apk \
   Lawnchair.apk
@@ -129,7 +133,7 @@ Requires **JDK 21+** (or JDK 17+) and **Android SDK** (`ANDROID_HOME` with `plat
 
 Output bundle (containing both JVM `.class` files for `morphe-desktop` CLI and `classes.dex` for Morphe Manager on Android):
 ```text
-patches/build/libs/gdiscover-morphe-1.6.2.mpp
+patches/build/libs/gdiscover-morphe-1.7.0.mpp
 ```
 
 ## License
