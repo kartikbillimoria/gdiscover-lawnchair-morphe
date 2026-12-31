@@ -32,7 +32,11 @@ This single `.mpp` patch bundle targets **two apps** independently — patch eit
 
 ### Morphe Manager / Morphe Desktop (Recommended)
 
-1. Open **Morphe Manager** or **Morphe Desktop** → **Settings / Sources** → **Add Source**.
+<a href="https://morphe.software/add-source?github=kartikbillimoria/gdiscover-lawnchair-morphe">
+  <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="44">
+</a>
+
+1. Click **Add to Morphe** above, or open **Morphe Manager** / **Morphe Desktop** → **Settings / Sources** → **Add Source**.
 2. Add the GitHub source:
    ```text
    kartikbillimoria/gdiscover-lawnchair-morphe
@@ -259,9 +263,14 @@ Requires **JDK 21+** (or JDK 17+) and **Android SDK** (`ANDROID_HOME` with `plat
 ./gradlew :patches:buildAndroid
 ```
 
-Output bundle (contains both JVM `.class` files for `morphe-desktop` CLI and `classes.dex` for Morphe Manager on Android):
+Output bundle (contains both JVM `.class` files for `morphe-desktop` CLI and `classes.dex` for Morphe Manager on Android, and runs the Android API 26 compatibility check via `animalsniffer`):
 ```text
 patches/build/libs/gdiscover-morphe-1.8.0.mpp
+```
+
+To regenerate [`patches-list.json`](patches-list.json) locally:
+```bash
+./gradlew :patches:generatePatchesList
 ```
 
 ---
@@ -271,6 +280,8 @@ patches/build/libs/gdiscover-morphe-1.8.0.mpp
 - Google Discover Morphe patches ported from [gdiscover-revanced](https://github.com/itseyesack/gdiscover-revanced) by [@itseyesack](https://github.com/itseyesack).
 - Lawnchair patches and maintenance by [@kartikbillimoria](https://github.com/kartikbillimoria).
 - Powered by [Morphe](https://github.com/MorpheApp).
+
+*This repository is an independent, unofficial community patch bundle and is not affiliated with or endorsed by the Morphe project or Lawnchair. See [NOTICE](NOTICE) for naming and attribution terms.*
 
 ## License
 

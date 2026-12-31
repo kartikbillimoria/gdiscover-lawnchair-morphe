@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -21,8 +22,8 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platforms"
 
-      - name: Build .mpp patch bundle
-        run: ./gradlew --no-daemon :patches:buildAndroid
+      - name: Build .mpp patch bundle and verify API 26 + patch list
+        run: ./gradlew --no-daemon :patches:buildAndroid :patches:generatePatchesList
 
       - name: Verify bundle with morphe-desktop CLI
         run: |
@@ -33,3 +34,9 @@ jobs:
           java -jar "$CLI_JAR" list-patches \
             --patches patches/build/libs/gdiscover-morphe-*.mpp \
             --with-options --with-packages
+
+      - name: Upload patches-list.json artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: patches-list
+          path: patches-list.json
