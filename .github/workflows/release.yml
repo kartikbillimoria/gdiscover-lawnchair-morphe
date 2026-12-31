@@ -66,8 +66,8 @@ jobs:
             ASSETS+=("${MPP}.asc")
           fi
           gh release create "${{ steps.ver.outputs.tag }}" "${ASSETS[@]}" \
-            --title "gdiscover-morphe ${{ steps.ver.outputs.tag }}" \
-            --notes "Morphe patch bundle for side-by-side Google App Discover (-1) integration via Morphe MicroG / ReVanced GmsCore / upstream microG. Works with Morphe Manager and morphe-desktop CLI 2.9+." \
+            --title "gdiscover-lawnchair-morphe ${{ steps.ver.outputs.tag }}" \
+            --notes "Morphe patch bundle for side-by-side Google Discover (-1) integration via Morphe MicroG / ReVanced GmsCore / upstream microG, plus Lawnchair launcher fixes and enhancements. Works with Morphe Manager and morphe-desktop CLI 2.9+." \
             || gh release upload "${{ steps.ver.outputs.tag }}" "${ASSETS[@]}" --clobber
 
       - name: Update patches-bundle.json on main for Morphe Manager auto-updates
@@ -86,7 +86,7 @@ jobs:
           {
             "version": "${TAG}",
             "created_at": "${CREATED}",
-            "description": "Allow third-party launchers + GmsCore support + Discover feed pagination fix + launcher-relay for card link launches (Android 17 QPR2 BAL).",
+            "description": "Side-by-side Google Discover (-1) via MicroG/GmsCore (third-party launchers, pagination fix, Android 17 QPR2 relay, experimental in-app Custom Tabs) plus Lawnchair patches (activity starts, Custom Tabs/Google App search, Gemini mic fix, web search order, app drawer folders to home).",
             "download_url": "${URL}",
             "signature_download_url": "${SIG_URL}"
           }

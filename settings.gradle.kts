@@ -1,4 +1,4 @@
-rootProject.name = "gdiscover-morphe"
+rootProject.name = "gdiscover-lawnchair-morphe"
 
 pluginManagement {
     repositories {
