@@ -13,7 +13,7 @@
 
 </div>
 
-> **Renamed repository:** Previously published as `gdiscover-morphe` — GitHub redirects old links automatically, and the `v1.8.0` release bundle file remains `gdiscover-morphe-1.8.0.mpp` for backwards compatibility with existing installs and scripts.
+> **Renamed in `v2.0.0`:** Previously published as `gdiscover-morphe` (`gdiscover-morphe-1.8.0.mpp`). GitHub redirects old repo URLs automatically; starting with `v2.0.0`, release bundles are named `gdiscover-lawnchair-morphe-x.y.z.mpp` and Lawnchair's *Open web searches in Custom Tabs* patch is renamed to *Open web search in Google App or Custom Tabs*.
 
 ---
 
@@ -54,7 +54,7 @@ This single `.mpp` patch bundle targets **two apps** independently — patch eit
    - Select your Lawnchair APK and toggle **whichever optional Lawnchair patches you want** (all Lawnchair patches are **disabled by default** so nothing changes unless you opt in).
    - Patch, uninstall the original Lawnchair, install the patched APK, and restore your backup.
 
-*(Prefer manual import? Download `gdiscover-morphe-x.y.z.mpp` from [Releases](https://github.com/kartikbillimoria/gdiscover-lawnchair-morphe/releases) and import it into Morphe Manager / Desktop.)*
+*(Prefer manual import? Download `gdiscover-lawnchair-morphe-x.y.z.mpp` from [Releases](https://github.com/kartikbillimoria/gdiscover-lawnchair-morphe/releases) and import it into Morphe Manager / Desktop.)*
 
 ---
 
@@ -116,7 +116,7 @@ Supported packages: `app.lawnchair`, `app.lawnchair.nightly`, `app.lawnchair.pla
 | Patch | Default | Upstream Ref | Summary |
 | :--- | :---: | :---: | :--- |
 | **`Allow Discover activity starts (Android 14-17 QPR1)`** | Disabled | [lawnchair#7694](https://github.com/LawnchairLauncher/lawnchair/pull/7694) | Fixes silent Discover card-tap blocking on Android 14–17 QPR1 without building Lawnchair from source. |
-| **`Open web searches in Custom Tabs`** | Disabled | — | Routes App Search web suggestions to the stock Google App (like Pixel Launcher, with Custom Tabs fallback) and opens QSB website launches in Custom Tabs. |
+| **`Open web search in Google App or Custom Tabs`** | Disabled | — | Routes App Search web suggestions to the stock Google App (like Pixel Launcher, with Custom Tabs fallback) and opens QSB website launches in Custom Tabs. |
 | **`Fix search bar mic for Gemini`** | Disabled | [#7444](https://github.com/LawnchairLauncher/lawnchair/issues/7444) / [#7673](https://github.com/LawnchairLauncher/lawnchair/issues/7673) | Fixes the dock search bar mic opening and immediately closing when Gemini is enabled, and prevents the App Search `EditText` from overlapping the mic icon. |
 | **`Put web search before Play Store search`** | Disabled | — | Reorders App Search action rows so **"Search on Google"** appears above **"Search for more apps"**. |
 | **`Add app drawer folders to home screen`** | Disabled | [#5975](https://github.com/LawnchairLauncher/lawnchair/issues/5975) | Adds an **"Add to home screen"** action when long-pressing an app drawer folder, placing a copy of the folder and all its apps onto the workspace. |
@@ -128,7 +128,7 @@ Supported packages: `app.lawnchair`, `app.lawnchair.nightly`, `app.lawnchair.pla
 - Injects `Context.BIND_ALLOW_ACTIVITY_STARTS` (`0x200`, guarded by `SDK_INT >= 34`) right before `Context.bindService(...)` in Lawnchair's `BaseClientService.connect()` (matched via `"Unable to connect to overlay service"`, safe under R8 obfuscation and `byte`-shrunk `mFlags`).
 - **Android 17 QPR2+ note:** Use a Lawnchair build containing [LawnchairLauncher/lawnchair#7694](https://github.com/LawnchairLauncher/lawnchair/pull/7694) (transaction `30` relay support) paired with this bundle's `Launcher relay for link launches` patch.
 
-#### `Open web searches in Custom Tabs`
+#### `Open web search in Google App or Custom Tabs`
 | Option | Default | Notes |
 | :--- | :---: | :--- |
 | `useGoogleApp` | `true` | Opens App Search web suggestions in the stock Google App via `ACTION_WEB_SEARCH` + `query` extra + `FLAG_ACTIVITY_NEW_TASK`, falling back to a Custom Tab if unavailable. Disable to always open web suggestions in a Custom Tab. |
@@ -186,7 +186,7 @@ Supported packages: `app.lawnchair`, `app.lawnchair.nightly`, `app.lawnchair.pla
 ### Patch Google Discover
 ```bash
 java -Xmx8g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.8.0.mpp \
+  --patches gdiscover-lawnchair-morphe-2.0.0.mpp \
   -o google-discover-microg.apk \
   Velvet.apk
 
@@ -201,9 +201,9 @@ To also unlock experimental in-app Custom Tabs, add:
 Pick whichever `-e` flags you want:
 ```bash
 java -Xmx4g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.8.0.mpp \
+  --patches gdiscover-lawnchair-morphe-2.0.0.mpp \
   -e "Allow Discover activity starts (Android 14-17 QPR1)" \
-  -e "Open web searches in Custom Tabs" \
+  -e "Open web search in Google App or Custom Tabs" \
   -e "Fix search bar mic for Gemini" \
   -e "Put web search before Play Store search" \
   -e "Add app drawer folders to home screen" \
@@ -265,7 +265,7 @@ Requires **JDK 21+** (or JDK 17+) and **Android SDK** (`ANDROID_HOME` with `plat
 
 Output bundle (contains both JVM `.class` files for `morphe-desktop` CLI and `classes.dex` for Morphe Manager on Android, and runs the Android API 26 compatibility check via `animalsniffer`):
 ```text
-patches/build/libs/gdiscover-morphe-1.8.0.mpp
+patches/build/libs/gdiscover-lawnchair-morphe-2.0.0.mpp
 ```
 
 To regenerate [`patches-list.json`](patches-list.json) locally:

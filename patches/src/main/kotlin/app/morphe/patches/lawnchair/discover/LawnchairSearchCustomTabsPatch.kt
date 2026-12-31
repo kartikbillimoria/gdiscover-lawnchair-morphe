@@ -63,7 +63,7 @@ private val useGoogleAppSearchOption = booleanOption(
  */
 @Suppress("unused")
 val lawnchairSearchCustomTabsPatch = patch(
-    name = "Open web searches in Custom Tabs",
+    name = "Open web search in Google App or Custom Tabs",
     description = "Routes Lawnchair App Search web suggestions to the stock Google App like Pixel Launcher (with Custom Tabs fallback), and opens QSB website launches in Custom Tabs.",
     default = false,
 ) {

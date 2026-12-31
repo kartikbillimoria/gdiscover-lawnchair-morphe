@@ -32,7 +32,7 @@ jobs:
           curl -fsSL -o "$CLI_JAR" \
             "https://github.com/MorpheApp/morphe-cli/releases/download/v${MORPHE_CLI_VERSION}/morphe-desktop-${MORPHE_CLI_VERSION}-all.jar"
           java -jar "$CLI_JAR" list-patches \
-            --patches patches/build/libs/gdiscover-morphe-*.mpp \
+            --patches patches/build/libs/gdiscover-lawnchair-morphe-*.mpp \
             --with-options --with-packages
 
       - name: Upload patches-list.json artifact

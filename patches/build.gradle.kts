@@ -49,8 +49,7 @@ animalsniffer {
 
 tasks {
     val patchesJar = named<Jar>("jar") {
-        // Keep existing artifact base name so release asset URLs and local scripts remain compatible.
-        archiveBaseName.set("gdiscover-morphe")
+        archiveBaseName.set("gdiscover-lawnchair-morphe")
     }
     val patchesFile = patchesJar.flatMap { it.archiveFile }
 

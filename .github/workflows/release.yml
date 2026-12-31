@@ -53,14 +53,14 @@ jobs:
           curl -fsSL -o "$CLI_JAR" \
             "https://github.com/MorpheApp/morphe-cli/releases/download/v${MORPHE_CLI_VERSION}/morphe-desktop-${MORPHE_CLI_VERSION}-all.jar"
           java -jar "$CLI_JAR" list-patches \
-            --patches "patches/build/libs/gdiscover-morphe-${{ steps.ver.outputs.version }}.mpp" \
+            --patches "patches/build/libs/gdiscover-lawnchair-morphe-${{ steps.ver.outputs.version }}.mpp" \
             --with-options --with-packages
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          MPP="patches/build/libs/gdiscover-morphe-${{ steps.ver.outputs.version }}.mpp"
+          MPP="patches/build/libs/gdiscover-lawnchair-morphe-${{ steps.ver.outputs.version }}.mpp"
           ASSETS=("$MPP")
           if [ -f "${MPP}.asc" ]; then
             ASSETS+=("${MPP}.asc")
@@ -75,9 +75,9 @@ jobs:
           TAG="${{ steps.ver.outputs.tag }}"
           VER="${{ steps.ver.outputs.version }}"
           CREATED="${{ steps.ver.outputs.created_at }}"
-          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/gdiscover-morphe-${VER}.mpp"
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/gdiscover-lawnchair-morphe-${VER}.mpp"
           SIG_URL=""
-          if [ -f "patches/build/libs/gdiscover-morphe-${VER}.mpp.asc" ]; then
+          if [ -f "patches/build/libs/gdiscover-lawnchair-morphe-${VER}.mpp.asc" ]; then
             SIG_URL="${URL}.asc"
           fi
           cp patches-list.json "$RUNNER_TEMP/patches-list.json"
