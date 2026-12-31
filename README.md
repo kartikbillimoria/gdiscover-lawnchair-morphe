@@ -71,6 +71,11 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
    - Supports `app.lawnchair`, `app.lawnchair.nightly`, `app.lawnchair.play`, and `app.lawnchair.debug`.
    - Swaps the App Search action rows in `ActionsSectionBuilder.build()` (via `Collections.swap(targets, 0, 1)` when both rows are present) so **"Search on Google"** appears first and **"Search for more apps"** appears second.
 
+10. **`Add app drawer folders to home screen`** *(optional, disabled by default — targets Lawnchair)*
+    - Supports `app.lawnchair`, `app.lawnchair.nightly`, `app.lawnchair.play`, and `app.lawnchair.debug`.
+    - Addresses upstream Lawnchair issue [#5975](https://github.com/LawnchairLauncher/lawnchair/issues/5975) by adding an **"Add to home screen"** option (using Lawnchair's localized `add_to_home_screen` string and `ic_home_screen` icon) when long-pressing an app drawer folder.
+    - Copies the folder (preserving its title with `FLAG_MANUAL_FOLDER_NAME`) and all of its items (`AppInfo.makeWorkspaceItem()` / `WorkspaceItemInfo`, including apps already on the workspace), places it in the first vacant cell (or a new workspace screen if all are full) via `ModelWriter`, binds it via `Launcher.bindItemsAdded()`, and returns to the home screen.
+
 ## Prerequisites
 
 - A GmsCore / microG installation signed into your Google account:
@@ -98,7 +103,7 @@ Your stock `com.google.android.googlequicksearchbox` (`17.83.19+`) stays **100% 
 
 ```bash
 java -Xmx8g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.7.0.mpp \
+  --patches gdiscover-morphe-1.8.0.mpp \
   -o google-discover-microg.apk \
   Velvet.apk
 
@@ -110,7 +115,7 @@ To also include experimental in-app Custom Tabs, add `-e "Enable in-app Custom T
 To patch a Lawnchair APK for Android 14–17 QPR1 card taps:
 ```bash
 java -Xmx4g -jar morphe-desktop-2.9.0-all.jar patch \
-  --patches gdiscover-morphe-1.7.0.mpp \
+  --patches gdiscover-morphe-1.8.0.mpp \
   -e "Allow Discover activity starts (Android 14-17 QPR1)" \
   -o lawnchair-patched.apk \
   Lawnchair.apk
@@ -133,7 +138,7 @@ Requires **JDK 21+** (or JDK 17+) and **Android SDK** (`ANDROID_HOME` with `plat
 
 Output bundle (containing both JVM `.class` files for `morphe-desktop` CLI and `classes.dex` for Morphe Manager on Android):
 ```text
-patches/build/libs/gdiscover-morphe-1.7.0.mpp
+patches/build/libs/gdiscover-morphe-1.8.0.mpp
 ```
 
 ## License
