@@ -273,7 +273,7 @@ public final class HideAppHelper {
             return;
         }
         try {
-            new AlertDialog.Builder(activity)
+            LawnchairRoomDb.newAlertDialogBuilder(activity)
                     .setItems(new String[]{"Hidden apps", "Paste"}, (dialog, which) -> {
                         if (which == 0) {
                             openHiddenApps(activity);
