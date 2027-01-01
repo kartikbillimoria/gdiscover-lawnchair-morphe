@@ -122,7 +122,7 @@ Supported packages: `app.lawnchair`, `app.lawnchair.nightly`, `app.lawnchair.pla
 | **`Add app drawer folders to home screen`** | Disabled | [#5975](https://github.com/LawnchairLauncher/lawnchair/issues/5975) | Adds an **"Add to home screen"** action when long-pressing an app drawer folder, placing a copy of the folder and all its apps onto the workspace. |
 | **`Add app drawer apps to folder`** | Disabled | — | Adds an **"Add to folder"** action when long-pressing an app in the app drawer, with multi-select folder checkboxes and inline **"New folder"** creation. |
 | **`Rename and delete drawer folders inline`** | Disabled | — | Adds **"Rename folder"** and **"Delete folder"** actions when long-pressing an app drawer folder (updating live without opening Settings). |
-| **`Hide app from app drawer`** | Disabled | — | Adds a 1-tap **"Hide app"** option when long-pressing an app in the app drawer, synced live with **Settings → App drawer → Hidden apps**. |
+| **`Hide app from app drawer`** | Disabled | — | Adds a 1-tap **"Hide app"** option when long-pressing an app in the app drawer, plus long-pressing the empty drawer search bar to open **Hidden apps**. |
 | **`Hide Play Store search row`** | Disabled | — | Removes the **"Search for more apps"** (Play Store) row from App Search results while keeping web search. |
 
 <details>
@@ -170,6 +170,7 @@ Supported packages: `app.lawnchair`, `app.lawnchair.nightly`, `app.lawnchair.pla
 - Targets **Lawnchair 16** builds (verified on `16 Beta 1` and `16-dev Nightly`).
 - Hooks `PopupContainerWithArrow.showForIcon()` (stacking cleanly with **Add app drawer apps to folder**) to append a **"Hide app"** `SystemShortcut` for main-profile drawer apps.
 - Writes directly to Lawnchair's Jetpack DataStore `hidden_apps` preference (`PreferenceManager2.hiddenApps`), hiding the app immediately and keeping it manageable under **Settings → App drawer → Hidden apps**.
+- Also hooks `AllAppsSearchInput.onFinishInflate()` (composing cleanly with **Fix search bar mic for Gemini**) so long-pressing the empty app drawer search bar opens Lawnchair's **Hidden apps** screen directly. Normal text selection is preserved when text is present, and a **Hidden apps / Paste** chooser is shown when the input is focused with clipboard text.
 
 #### `Hide Play Store search row`
 - Targets **Lawnchair 16** builds (verified on `16 Beta 1` and `16-dev Nightly`).
