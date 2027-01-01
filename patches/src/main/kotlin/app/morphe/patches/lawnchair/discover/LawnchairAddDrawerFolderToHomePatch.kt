@@ -554,7 +554,8 @@ private fun findPopupMethod(classDef: ClassDef): Pair<ClassDef, Method>? {
                     hasMInfo = true
                 insn.methodRefOrNull() == SINGLETON_LIST_METHOD ->
                     hasSingletonList = true
-                insn.methodRefOrNull() == OPTIONS_POPUP_SHOW_METHOD ->
+                insn.methodRefOrNull() == OPTIONS_POPUP_SHOW_METHOD ||
+                    insn.methodRefOrNull() == "Lapp/morphe/extension/lawnchair/DrawerFolderActionsHelper;->showFolderPopup(Lcom/android/launcher3/views/ActivityContext;Landroid/graphics/RectF;Ljava/util/List;Z)$OPTIONS_POPUP_TYPE" ->
                     hasPopupShow = true
             }
         }

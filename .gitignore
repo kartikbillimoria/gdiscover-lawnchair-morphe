@@ -4,6 +4,8 @@
 build/
 patches/build/
 patches/bin/
+extensions/*/build/
+extensions/*/*/build/
 *.apk
 *.jks
 *.keystore

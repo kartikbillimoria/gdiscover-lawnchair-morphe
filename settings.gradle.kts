@@ -13,6 +13,6 @@ plugins {
 
 configure<app.morphe.patches.gradle.SettingsExtension> {
     extensions {
-        projectsPath = null
+        proguardFiles(rootProject.projectDir.resolve("extensions/proguard-rules.pro").toString())
     }
 }
