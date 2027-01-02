@@ -15,14 +15,9 @@ import java.util.List;
 /**
  * Enables drag-and-drop reordering of icons inside Lawnchair 16 custom app drawer folders.
  *
- * Workspace folders are left completely untouched. Auto-categorized drawer folders (id == -1)
- * and single-app folders are also left untouched.
- *
- * Dragging an icon out of an open drawer folder onto the home screen (or cancelling the drag)
- * restores the original in-memory folder contents so the app stays in the drawer folder.
- *
- * Dropping an icon at a new position inside the same drawer folder persists the updated ranks
- * to Room's live `FolderItems` table and triggers Room's invalidation tracker.
+ * Every method-entry hook captures parameters at instruction index 0 (where DEX guarantees
+ * unmodified parameter types under R8). Mid-method and exit hooks use zero-argument or single-
+ * scalar-register calls so R8 parameter-register reuse can never trigger an ART VerifyError.
  */
 public final class DrawerFolderReorderHelper {
     private static Object activeDragFolder;
@@ -30,82 +25,216 @@ public final class DrawerFolderReorderHelper {
     private static List<ItemInfo> originalOrder;
     private static List<String> originalKeys;
 
+    // Per-method main-thread flags set at method entry (index 0).
+    private static boolean dragStartBypass;
+    private static boolean dropEnabledBypass;
+    private static boolean acceptDropBypass;
+    private static boolean dragExitBypass;
+    private static boolean onDropActive;
+
+    private static boolean hasPendingDropCompleted;
+    private static Object pendingDropFolder;
+    private static FolderInfo pendingDropInfo;
+    private static View pendingDropTarget;
+    private static boolean pendingDropSuccess;
+
+    private static boolean hasPendingDragEnd;
+    private static Object pendingDragEndFolder;
+    private static FolderInfo pendingDragEndInfo;
+
     private DrawerFolderReorderHelper() {
     }
 
     /**
-     * Patched by LawnchairDrawerFolderReorderPatch.kt to call Folder.close(false) when an
-     * interrupted/external drag requires resetting the folder view cleanly.
+     * Patched by LawnchairDrawerFolderReorderPatch.kt to call Folder.close(false).
      */
     private static void closeFolder(Object folder) {
     }
 
     /**
-     * Patched by LawnchairDrawerFolderReorderPatch.kt to call mFolderIcon.onItemsChanged(false)
-     * after restoring original drawer folder items when a drag leaves the folder or is cancelled.
+     * Patched by LawnchairDrawerFolderReorderPatch.kt to call mFolderIcon.onItemsChanged(false).
      */
     private static void notifyFolderIconChanged(Object folder) {
+    }
+
+    /**
+     * Patched by LawnchairDrawerFolderReorderPatch.kt to call StateManager.goToState(BaseState, J).
+     */
+    private static void invokeGoToState(Object stateManager, Object state, long delay) {
     }
 
     public static boolean isReorderableDrawerFolder(FolderInfo info) {
         return info != null && info.container == -1 && info.id > 0;
     }
 
-    public static boolean isActiveDragFolder(Object folder) {
-        return folder != null && folder == activeDragFolder;
-    }
+    // --- Method-entry hooks (index 0) ---
 
-    public static boolean isActiveInternalDrag(Object folder, Object dragSource) {
-        return folder != null && folder == activeDragFolder && dragSource == folder;
-    }
-
-    /**
-     * Called from Folder.onDragStart() when `dragObject.dragSource == this` and `isInAppDrawer()`
-     * is true. Returns true to let the folder stay open and handle drag-and-drop reordering
-     * natively, or false to fall through to Lawnchair's stock close-on-drag behavior.
-     */
-    public static boolean onBeforeDragStart(Object folder, FolderInfo info, Object dragSource) {
-        clearState();
+    public static void noteDragStart(Object folder, FolderInfo info, Object dragSource) {
+        dragStartBypass = false;
         try {
-            if (folder == null || dragSource != folder || !isReorderableDrawerFolder(info)) {
-                return false;
+            if (folder == null || dragSource != folder) {
+                return;
+            }
+            clearActiveState();
+            if (!isReorderableDrawerFolder(info)) {
+                return;
             }
             ArrayList<ItemInfo> contents = info.getContents();
             if (contents == null || contents.size() < 2) {
-                return false;
+                return;
             }
             List<String> keys = extractComponentKeys(contents);
             if (keys.size() != contents.size()) {
-                return false;
+                return;
             }
             activeDragFolder = folder;
             activeFolderId = info.id;
             originalOrder = new ArrayList<>(contents);
             originalKeys = keys;
-            return true;
+            dragStartBypass = true;
         } catch (Throwable t) {
             Log.e(LawnchairRoomDb.TAG, "Failed to start drawer folder drag reorder", t);
-            clearState();
-            return false;
+            clearActiveState();
         }
     }
 
-    /**
-     * Called before return-void in Folder.onDropCompleted().
-     */
-    public static void onAfterDropCompleted(
+    public static void noteIsDropEnabled(Object folder) {
+        dropEnabledBypass = (folder != null && folder == activeDragFolder);
+    }
+
+    public static void noteAcceptDrop(Object folder, Object dragSource) {
+        acceptDropBypass = (folder != null && folder == activeDragFolder && dragSource == folder);
+    }
+
+    public static void noteCompleteDragExit(Object folder) {
+        dragExitBypass = (folder != null && folder == activeDragFolder);
+    }
+
+    public static void noteOnDrop(Object folder) {
+        onDropActive = (folder != null && folder == activeDragFolder);
+    }
+
+    public static void noteDropCompleted(
             Object folder,
             FolderInfo info,
             View target,
             boolean success
     ) {
+        if (folder != null && folder == activeDragFolder) {
+            hasPendingDropCompleted = true;
+            pendingDropFolder = folder;
+            pendingDropInfo = info;
+            pendingDropTarget = target;
+            pendingDropSuccess = success;
+        } else {
+            hasPendingDropCompleted = false;
+            pendingDropFolder = null;
+            pendingDropInfo = null;
+            pendingDropTarget = null;
+            pendingDropSuccess = false;
+        }
+    }
+
+    public static void noteDragEnd(Object folder, FolderInfo info) {
+        if (folder != null && folder == activeDragFolder) {
+            hasPendingDragEnd = true;
+            pendingDragEndFolder = folder;
+            pendingDragEndInfo = info;
+        } else {
+            hasPendingDragEnd = false;
+            pendingDragEndFolder = null;
+            pendingDragEndInfo = null;
+        }
+    }
+
+    // --- Single-scalar mid-method filters (no param-reg reads, no temp regs, no labels) ---
+
+    public static boolean filterDragStartDrawer(boolean isDrawer) {
+        boolean bypass = dragStartBypass;
+        dragStartBypass = false;
+        return bypass ? false : isDrawer;
+    }
+
+    public static int filterDragStartContainer(int container) {
+        boolean bypass = dragStartBypass;
+        dragStartBypass = false;
+        return (bypass && container == -1) ? 0 : container;
+    }
+
+    public static boolean filterDropEnabledDrawer(boolean isDrawer) {
+        boolean bypass = dropEnabledBypass;
+        dropEnabledBypass = false;
+        return bypass ? false : isDrawer;
+    }
+
+    public static int filterDropEnabledContainer(int container) {
+        boolean bypass = dropEnabledBypass;
+        dropEnabledBypass = false;
+        return (bypass && container == -1) ? 0 : container;
+    }
+
+    public static boolean filterAcceptDropDrawer(boolean isDrawer) {
+        boolean bypass = acceptDropBypass;
+        acceptDropBypass = false;
+        return bypass ? false : isDrawer;
+    }
+
+    public static int filterAcceptDropContainer(int container) {
+        boolean bypass = acceptDropBypass;
+        acceptDropBypass = false;
+        return (bypass && container == -1) ? 0 : container;
+    }
+
+    public static boolean filterDragExitDrawer(boolean isDrawer) {
+        boolean bypass = dragExitBypass;
+        dragExitBypass = false;
+        return bypass ? false : isDrawer;
+    }
+
+    public static int filterDragExitContainer(int container) {
+        boolean bypass = dragExitBypass;
+        dragExitBypass = false;
+        return (bypass && container == -1) ? 0 : container;
+    }
+
+    public static boolean filterWorkspaceItemFactory(boolean isFactory) {
+        return onDropActive ? false : isFactory;
+    }
+
+    public static void maybeGoToState(Object stateManager, Object state, long delay) {
+        if (onDropActive) {
+            return;
+        }
+        invokeGoToState(stateManager, state, delay);
+    }
+
+    // --- Zero-arg exit hooks (before return-void) ---
+
+    public static void finishOnDrop() {
+        onDropActive = false;
+    }
+
+    public static void finishDropCompleted() {
+        if (!hasPendingDropCompleted) {
+            return;
+        }
+        final Object folder = pendingDropFolder;
+        final FolderInfo info = pendingDropInfo;
+        final View target = pendingDropTarget;
+        final boolean success = pendingDropSuccess;
+        hasPendingDropCompleted = false;
+        pendingDropFolder = null;
+        pendingDropInfo = null;
+        pendingDropTarget = null;
+        pendingDropSuccess = false;
+
         if (folder == null || folder != activeDragFolder) {
             return;
         }
         final int folderId = activeFolderId;
         final List<ItemInfo> savedOrder = originalOrder;
         final List<String> savedKeys = originalKeys;
-        clearState();
+        clearActiveState();
 
         try {
             if (info == null || savedOrder == null || savedKeys == null || folderId <= 0) {
@@ -151,15 +280,21 @@ public final class DrawerFolderReorderHelper {
         }
     }
 
-    /**
-     * Defensive cleanup in Folder.onDragEnd() in case a drag terminates without onDropCompleted().
-     */
-    public static void onDragEnd(Object folder, FolderInfo info) {
+    public static void finishDragEnd() {
+        if (!hasPendingDragEnd) {
+            return;
+        }
+        final Object folder = pendingDragEndFolder;
+        final FolderInfo info = pendingDragEndInfo;
+        hasPendingDragEnd = false;
+        pendingDragEndFolder = null;
+        pendingDragEndInfo = null;
+
         if (folder == null || folder != activeDragFolder) {
             return;
         }
         final List<ItemInfo> savedOrder = originalOrder;
-        clearState();
+        clearActiveState();
         try {
             if (info != null && savedOrder != null) {
                 restoreFolderContents(folder, info, savedOrder);
@@ -195,11 +330,16 @@ public final class DrawerFolderReorderHelper {
         }
     }
 
-    private static void clearState() {
+    private static void clearActiveState() {
         activeDragFolder = null;
         activeFolderId = -1;
         originalOrder = null;
         originalKeys = null;
+        dragStartBypass = false;
+        dropEnabledBypass = false;
+        acceptDropBypass = false;
+        dragExitBypass = false;
+        onDropActive = false;
     }
 
     private static List<String> extractComponentKeys(List<ItemInfo> items) {

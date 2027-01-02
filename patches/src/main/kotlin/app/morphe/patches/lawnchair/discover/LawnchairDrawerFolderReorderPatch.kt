@@ -2,12 +2,13 @@ package app.morphe.patches.lawnchair.discover
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
-import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
@@ -26,31 +27,48 @@ private const val DRAG_OBJECT_TYPE = "Lcom/android/launcher3/DropTarget\$DragObj
 private const val DRAG_OPTIONS_TYPE = "Lcom/android/launcher3/dragndrop/DragOptions;"
 private const val DRAG_SOURCE_TYPE = "Lcom/android/launcher3/DragSource;"
 private const val WORKSPACE_ITEM_FACTORY_TYPE = "Lcom/android/launcher3/model/data/WorkspaceItemFactory;"
+private const val STATE_MANAGER_TYPE = "Lcom/android/launcher3/statemanager/StateManager;"
+private const val BASE_STATE_TYPE = "Lcom/android/launcher3/statemanager/BaseState;"
 private const val STATE_MANAGER_GO_TO_STATE_SIG =
-    "Lcom/android/launcher3/statemanager/StateManager;->goToState(Lcom/android/launcher3/statemanager/BaseState;J)V"
+    "$STATE_MANAGER_TYPE->goToState($BASE_STATE_TYPE" + "J)V"
 
 private const val REORDER_HELPER_TYPE = "Lapp/morphe/extension/lawnchair/DrawerFolderReorderHelper;"
-private const val ON_BEFORE_DRAG_START_SIG =
-    "$REORDER_HELPER_TYPE->onBeforeDragStart(Ljava/lang/Object;$FOLDER_INFO_TYPE" + "Ljava/lang/Object;)Z"
-private const val IS_ACTIVE_DRAG_FOLDER_SIG =
-    "$REORDER_HELPER_TYPE->isActiveDragFolder(Ljava/lang/Object;)Z"
-private const val IS_ACTIVE_INTERNAL_DRAG_SIG =
-    "$REORDER_HELPER_TYPE->isActiveInternalDrag(Ljava/lang/Object;Ljava/lang/Object;)Z"
-private const val ON_AFTER_DROP_COMPLETED_SIG =
-    "$REORDER_HELPER_TYPE->onAfterDropCompleted(Ljava/lang/Object;$FOLDER_INFO_TYPE" + "Landroid/view/View;Z)V"
-private const val ON_DRAG_END_SIG =
-    "$REORDER_HELPER_TYPE->onDragEnd(Ljava/lang/Object;$FOLDER_INFO_TYPE)V"
+private const val NOTE_DRAG_START_SIG =
+    "$REORDER_HELPER_TYPE->noteDragStart(Ljava/lang/Object;$FOLDER_INFO_TYPE" + "Ljava/lang/Object;)V"
+private const val NOTE_IS_DROP_ENABLED_SIG =
+    "$REORDER_HELPER_TYPE->noteIsDropEnabled(Ljava/lang/Object;)V"
+private const val NOTE_ACCEPT_DROP_SIG =
+    "$REORDER_HELPER_TYPE->noteAcceptDrop(Ljava/lang/Object;Ljava/lang/Object;)V"
+private const val NOTE_COMPLETE_DRAG_EXIT_SIG =
+    "$REORDER_HELPER_TYPE->noteCompleteDragExit(Ljava/lang/Object;)V"
+private const val NOTE_ON_DROP_SIG =
+    "$REORDER_HELPER_TYPE->noteOnDrop(Ljava/lang/Object;)V"
+private const val NOTE_DROP_COMPLETED_SIG =
+    "$REORDER_HELPER_TYPE->noteDropCompleted(Ljava/lang/Object;$FOLDER_INFO_TYPE" + "Landroid/view/View;Z)V"
+private const val NOTE_DRAG_END_SIG =
+    "$REORDER_HELPER_TYPE->noteDragEnd(Ljava/lang/Object;$FOLDER_INFO_TYPE)V"
+
+private const val FILTER_DRAG_START_DRAWER_SIG = "$REORDER_HELPER_TYPE->filterDragStartDrawer(Z)Z"
+private const val FILTER_DRAG_START_CONTAINER_SIG = "$REORDER_HELPER_TYPE->filterDragStartContainer(I)I"
+private const val FILTER_DROP_ENABLED_DRAWER_SIG = "$REORDER_HELPER_TYPE->filterDropEnabledDrawer(Z)Z"
+private const val FILTER_DROP_ENABLED_CONTAINER_SIG = "$REORDER_HELPER_TYPE->filterDropEnabledContainer(I)I"
+private const val FILTER_ACCEPT_DROP_DRAWER_SIG = "$REORDER_HELPER_TYPE->filterAcceptDropDrawer(Z)Z"
+private const val FILTER_ACCEPT_DROP_CONTAINER_SIG = "$REORDER_HELPER_TYPE->filterAcceptDropContainer(I)I"
+private const val FILTER_DRAG_EXIT_DRAWER_SIG = "$REORDER_HELPER_TYPE->filterDragExitDrawer(Z)Z"
+private const val FILTER_DRAG_EXIT_CONTAINER_SIG = "$REORDER_HELPER_TYPE->filterDragExitContainer(I)I"
+private const val FILTER_WIF_SIG = "$REORDER_HELPER_TYPE->filterWorkspaceItemFactory(Z)Z"
+private const val MAYBE_GO_TO_STATE_SIG =
+    "$REORDER_HELPER_TYPE->maybeGoToState(Ljava/lang/Object;Ljava/lang/Object;J)V"
+private const val FINISH_ON_DROP_SIG = "$REORDER_HELPER_TYPE->finishOnDrop()V"
+private const val FINISH_DROP_COMPLETED_SIG = "$REORDER_HELPER_TYPE->finishDropCompleted()V"
+private const val FINISH_DRAG_END_SIG = "$REORDER_HELPER_TYPE->finishDragEnd()V"
 
 /**
  * Enables native drag-and-drop icon reordering inside Lawnchair 16 custom app drawer folders.
  *
- * Workspace folders, auto-categorized drawer folders (id == -1), single-app drawer folders,
- * and external drops into app drawer folders (#7127) retain stock behavior.
- *
- * Dragging an icon out of a drawer folder to the home screen (or cancelling the drag) restores
- * the original in-memory folder contents so the app stays in the drawer folder. Dropping inside
- * the same folder persists the new item ranks to Room's live `FolderItems` table and triggers
- * `InvalidationTracker.refreshVersionsAsync()`.
+ * All parameter captures occur strictly at instruction index 0 (where DEX guarantees original
+ * parameter types even under R8 register reuse). Mid-method and exit hooks use zero-argument
+ * or single-scalar-register calls with no synthetic labels or temp registers.
  */
 @Suppress("unused")
 val lawnchairDrawerFolderReorderPatch = patch(
@@ -116,12 +134,6 @@ val lawnchairDrawerFolderReorderPatch = patch(
             if (ref.definingClass == DRAG_OBJECT_TYPE && ref.type == DRAG_SOURCE_TYPE) ref else null
         } ?: throw PatchException("Could not find DragObject.dragSource field in Folder.onDragStart()")
 
-        val mStateField = isDropEnabled.instructions.firstNotNullOfOrNull { insn ->
-            if (insn.opcode != Opcode.IGET) return@firstNotNullOfOrNull null
-            val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference ?: return@firstNotNullOfOrNull null
-            if (ref.definingClass == FOLDER_TYPE && ref.type == "I") ref else null
-        } ?: throw PatchException("Could not find Folder.mState field in Folder.isDropEnabled()")
-
         val isInAppDrawerMethod = findIsInAppDrawerMethod(folderClass, mInfoField)
 
         val closeMethod = findCloseMethod(onDragStart)
@@ -129,115 +141,113 @@ val lawnchairDrawerFolderReorderPatch = patch(
         val completeDragExitMethod = findCompleteDragExitMethod(folderClass, onDragEnd)
         val onItemsChangedMethod = findFolderIconOnItemsChanged(folderClass, folderIconClass, mFolderIconField)
 
-        // Wire helper bridge stubs before mutating Folder methods.
         wireReorderHelperBridges(
             closeMethod = closeMethod,
             mFolderIconField = mFolderIconField,
             onItemsChangedMethod = onItemsChangedMethod,
         )
 
-        // 1. Folder.onDragStart(): allow internal reorder drag for custom drawer folders.
+        // 1. Folder.onDragStart(): patch inner check first, then prepend index-0 capture.
         patchInAppDrawerCheck(
             method = onDragStart,
             mInfoField = mInfoField,
             isInAppDrawerMethod = isInAppDrawerMethod,
-            guardLabel = "morphe_keep_drag_start",
-        ) {
+            drawerFilterSig = FILTER_DRAG_START_DRAWER_SIG,
+            containerFilterSig = FILTER_DRAG_START_CONTAINER_SIG,
+        )
+        onDragStart.addInstructions(
+            0,
             """
                 iget-object t0, p0, $mInfoField
                 iget-object t1, p1, $dragSourceField
-                invoke-static {p0, t0, t1}, $ON_BEFORE_DRAG_START_SIG
-                move-result t0
-            """.trimIndent()
-        }
-
-        // 2. Folder.isDropEnabled(): allow drop checks during an active internal drawer drag.
-        isDropEnabled.addInstructions(
-            0,
-            """
-                invoke-static {p0}, $IS_ACTIVE_DRAG_FOLDER_SIG
-                move-result t0
-                if-eqz t0, :morphe_stock_drop_enabled
-                iget t0, p0, $mStateField
-                const/4 t1, 0x1
-                if-eq t0, t1, :morphe_drop_disabled
-                const/4 t0, 0x1
-                return t0
-                :morphe_drop_disabled
-                const/4 t0, 0x0
-                return t0
-                :morphe_stock_drop_enabled
-                nop
+                invoke-static {p0, t0, t1}, $NOTE_DRAG_START_SIG
             """.trimIndent(),
         )
 
-        // 3. Folder.acceptDrop(): accept only drags originating from this same drawer folder.
+        // 2. Folder.isDropEnabled(): patch inner check first, then prepend index-0 capture.
+        patchInAppDrawerCheck(
+            method = isDropEnabled,
+            mInfoField = mInfoField,
+            isInAppDrawerMethod = isInAppDrawerMethod,
+            drawerFilterSig = FILTER_DROP_ENABLED_DRAWER_SIG,
+            containerFilterSig = FILTER_DROP_ENABLED_CONTAINER_SIG,
+        )
+        isDropEnabled.addInstructions(
+            0,
+            "invoke-static {p0}, $NOTE_IS_DROP_ENABLED_SIG",
+        )
+
+        // 3. Folder.acceptDrop(): patch inner check first, then prepend index-0 capture.
         patchInAppDrawerCheck(
             method = acceptDrop,
             mInfoField = mInfoField,
             isInAppDrawerMethod = isInAppDrawerMethod,
-            guardLabel = "morphe_keep_accept_drop",
-        ) {
+            drawerFilterSig = FILTER_ACCEPT_DROP_DRAWER_SIG,
+            containerFilterSig = FILTER_ACCEPT_DROP_CONTAINER_SIG,
+        )
+        acceptDrop.addInstructions(
+            0,
             """
                 iget-object t0, p1, $dragSourceField
-                invoke-static {p0, t0}, $IS_ACTIVE_INTERNAL_DRAG_SIG
-                move-result t0
-            """.trimIndent()
-        }
+                invoke-static {p0, t0}, $NOTE_ACCEPT_DROP_SIG
+            """.trimIndent(),
+        )
 
-        // 4. Folder.completeDragExit(): let dragging past the folder edge close the drawer folder.
+        // 4. Folder.completeDragExit(): patch inner check first, then prepend index-0 capture.
         if (completeDragExitMethod != null) {
             patchInAppDrawerCheck(
                 method = completeDragExitMethod,
                 mInfoField = mInfoField,
                 isInAppDrawerMethod = isInAppDrawerMethod,
-                guardLabel = "morphe_keep_drag_exit",
-            ) {
-                """
-                    invoke-static {p0}, $IS_ACTIVE_DRAG_FOLDER_SIG
-                    move-result t0
-                """.trimIndent()
-            }
+                drawerFilterSig = FILTER_DRAG_EXIT_DRAWER_SIG,
+                containerFilterSig = FILTER_DRAG_EXIT_CONTAINER_SIG,
+            )
+            completeDragExitMethod.addInstructions(
+                0,
+                "invoke-static {p0}, $NOTE_COMPLETE_DRAG_EXIT_SIG",
+            )
         }
 
-        // 5. Folder.onDrop(): keep AppInfo as AppInfo and stay in ALL_APPS on internal drawer drops.
+        // 5. Folder.onDrop(): patch returns, goToState, and WorkspaceItemFactory from highest
+        //    index to lowest, then prepend index-0 capture.
         patchOnDrop(onDrop)
+        onDrop.addInstructions(
+            0,
+            "invoke-static {p0}, $NOTE_ON_DROP_SIG",
+        )
 
-        // 6. Folder.onDropCompleted(): persist new order or restore original items on exit/cancel.
-        val dropReturnIndices = onDropCompleted.instructions.withIndex()
-            .filter { it.value.opcode == Opcode.RETURN_VOID }
-            .map { it.index }
-            .sortedDescending()
-        if (dropReturnIndices.isEmpty()) {
-            throw PatchException("Missing return-void in Folder.onDropCompleted()")
-        }
-        for (idx in dropReturnIndices) {
-            onDropCompleted.addInstructions(
-                idx,
-                """
-                    iget-object t0, p0, $mInfoField
-                    invoke-static {p0, t0, p1, p3}, $ON_AFTER_DROP_COMPLETED_SIG
-                """.trimIndent(),
-            )
-        }
+        // 6. Folder.onDropCompleted(): insert zero-arg exits first, then prepend index-0 capture.
+        insertBeforeReturns(onDropCompleted, "invoke-static {}, $FINISH_DROP_COMPLETED_SIG")
+        onDropCompleted.addInstructions(
+            0,
+            """
+                iget-object t0, p0, $mInfoField
+                invoke-static {p0, t0, p1, p3}, $NOTE_DROP_COMPLETED_SIG
+            """.trimIndent(),
+        )
 
-        // 7. Folder.onDragEnd(): defensive cleanup if a drag ends without onDropCompleted().
-        val endReturnIndices = onDragEnd.instructions.withIndex()
-            .filter { it.value.opcode == Opcode.RETURN_VOID }
-            .map { it.index }
-            .sortedDescending()
-        if (endReturnIndices.isEmpty()) {
-            throw PatchException("Missing return-void in Folder.onDragEnd()")
-        }
-        for (idx in endReturnIndices) {
-            onDragEnd.addInstructions(
-                idx,
-                """
-                    iget-object t0, p0, $mInfoField
-                    invoke-static {p0, t0}, $ON_DRAG_END_SIG
-                """.trimIndent(),
-            )
-        }
+        // 7. Folder.onDragEnd(): insert zero-arg exits first, then prepend index-0 capture.
+        insertBeforeReturns(onDragEnd, "invoke-static {}, $FINISH_DRAG_END_SIG")
+        onDragEnd.addInstructions(
+            0,
+            """
+                iget-object t0, p0, $mInfoField
+                invoke-static {p0, t0}, $NOTE_DRAG_END_SIG
+            """.trimIndent(),
+        )
+    }
+}
+
+private fun insertBeforeReturns(method: MutableMethod, smali: String) {
+    val returnIndices = method.instructions.withIndex()
+        .filter { it.value.opcode == Opcode.RETURN_VOID }
+        .map { it.index }
+        .sortedDescending()
+    if (returnIndices.isEmpty()) {
+        throw PatchException("Missing return-void in ${method.definingClass}.${method.name}")
+    }
+    for (idx in returnIndices) {
+        method.addInstructions(idx, smali)
     }
 }
 
@@ -245,8 +255,8 @@ private fun patchInAppDrawerCheck(
     method: MutableMethod,
     mInfoField: FieldReference,
     isInAppDrawerMethod: MethodReference?,
-    guardLabel: String,
-    conditionSmali: () -> String,
+    drawerFilterSig: String,
+    containerFilterSig: String,
 ) {
     val insns = method.instructions
 
@@ -263,19 +273,15 @@ private fun patchInAppDrawerCheck(
             method.addInstructions(
                 callIdx + 2,
                 """
-                    if-eqz v$resultReg, :$guardLabel
-                    ${conditionSmali()}
-                    if-eqz t0, :$guardLabel
-                    const/4 v$resultReg, 0x0
-                    :$guardLabel
-                    nop
+                    invoke-static {v$resultReg}, $drawerFilterSig
+                    move-result v$resultReg
                 """.trimIndent(),
             )
             return
         }
     }
 
-    // Case B: R8-inlined `mInfo.container == -1` check.
+    // Case B: R8-inlined `mInfo.container` read.
     val mInfoFieldSig = mInfoField.toString()
     for (idx in insns.indices) {
         val insn = insns[idx]
@@ -298,13 +304,8 @@ private fun patchInAppDrawerCheck(
         method.addInstructions(
             nextIdx + 1,
             """
-                const/4 t0, -0x1
-                if-ne v$containerReg, t0, :$guardLabel
-                ${conditionSmali()}
-                if-eqz t0, :$guardLabel
-                const/4 v$containerReg, 0x0
-                :$guardLabel
-                nop
+                invoke-static {v$containerReg}, $containerFilterSig
+                move-result v$containerReg
             """.trimIndent(),
         )
         return
@@ -321,6 +322,9 @@ private fun patchOnDrop(onDrop: MutableMethod) {
         it.opcode == Opcode.INSTANCE_OF &&
             ((it as? ReferenceInstruction)?.reference?.toString() == WORKSPACE_ITEM_FACTORY_TYPE)
     }
+    val returnIndices = insns.withIndex()
+        .filter { it.value.opcode == Opcode.RETURN_VOID }
+        .map { it.index }
 
     if (goToStateIdx < 0) {
         throw PatchException("Could not find StateManager.goToState(BaseState, long) in Folder.onDrop()")
@@ -328,38 +332,34 @@ private fun patchOnDrop(onDrop: MutableMethod) {
     if (wifIdx < 0) {
         throw PatchException("Could not find WorkspaceItemFactory instance-of check in Folder.onDrop()")
     }
+    if (returnIndices.isEmpty()) {
+        throw PatchException("Missing return-void in Folder.onDrop()")
+    }
 
-    // Apply edits from highest index to lowest so earlier indices remain valid.
+    // Apply all edits from highest index to lowest so earlier indices stay valid.
     val edits = buildList {
+        for (retIdx in returnIndices) {
+            add(retIdx to "return")
+        }
         add(goToStateIdx to "goToState")
         add(wifIdx to "wif")
     }.sortedByDescending { it.first }
 
     for ((idx, kind) in edits) {
         when (kind) {
+            "return" -> onDrop.addInstructions(idx, "invoke-static {}, $FINISH_ON_DROP_SIG")
             "goToState" -> {
                 val invokeInsn = onDrop.instructions[idx]
                 val regs = extractInvokeRegs(invokeInsn)
                 if (regs.size != 4) {
                     throw PatchException("Unexpected goToState register count: ${regs.size}")
                 }
-                val invokeSmali = if (invokeInsn.opcode == Opcode.INVOKE_VIRTUAL_RANGE) {
-                    "invoke-virtual/range {v${regs.first()} .. v${regs.last()}}, $STATE_MANAGER_GO_TO_STATE_SIG"
+                val replacement = if (invokeInsn.opcode == Opcode.INVOKE_VIRTUAL_RANGE) {
+                    "invoke-static/range {v${regs.first()} .. v${regs.last()}}, $MAYBE_GO_TO_STATE_SIG"
                 } else {
-                    "invoke-virtual {${regs.joinToString(", ") { "v$it" }}}, $STATE_MANAGER_GO_TO_STATE_SIG"
+                    "invoke-static {${regs.joinToString(", ") { "v$it" }}}, $MAYBE_GO_TO_STATE_SIG"
                 }
-                onDrop.addInstructions(
-                    idx,
-                    """
-                        invoke-static {p0}, $IS_ACTIVE_DRAG_FOLDER_SIG
-                        move-result t0
-                        if-nez t0, :morphe_skip_go_normal
-                        $invokeSmali
-                        :morphe_skip_go_normal
-                        nop
-                    """.trimIndent(),
-                )
-                onDrop.removeInstruction(idx + 5)
+                onDrop.replaceInstruction(idx, replacement)
             }
             "wif" -> {
                 val resultReg = (onDrop.instructions[idx] as? TwoRegisterInstruction)?.registerA
@@ -370,13 +370,8 @@ private fun patchOnDrop(onDrop: MutableMethod) {
                 onDrop.addInstructions(
                     idx + 1,
                     """
-                        if-eqz v$resultReg, :morphe_keep_wif
-                        invoke-static {p0}, $IS_ACTIVE_DRAG_FOLDER_SIG
-                        move-result t0
-                        if-eqz t0, :morphe_keep_wif
-                        const/4 v$resultReg, 0x0
-                        :morphe_keep_wif
-                        nop
+                        invoke-static {v$resultReg}, $FILTER_WIF_SIG
+                        move-result v$resultReg
                     """.trimIndent(),
                 )
             }
@@ -403,6 +398,24 @@ private fun wireReorderHelperBridges(
             check-cast p0, $FOLDER_TYPE
             const/4 v0, 0x0
             invoke-virtual {p0, v0}, $closeMethod
+            return-void
+        """.trimIndent(),
+    )
+
+    val goToStateStub = helperClass.methods.firstOrNull {
+        it.name == "invokeGoToState" &&
+            it.parameterTypes == listOf("Ljava/lang/Object;", "Ljava/lang/Object;", "J") &&
+            it.returnType == "V"
+    } ?: throw PatchException("Missing invokeGoToState(Object, Object, long) on $REORDER_HELPER_TYPE")
+
+    replaceMethodBody(
+        helperClass,
+        goToStateStub,
+        registerCount = 4,
+        smali = """
+            check-cast p0, $STATE_MANAGER_TYPE
+            check-cast p1, $BASE_STATE_TYPE
+            invoke-virtual {p0, p1, p2, p3}, $STATE_MANAGER_GO_TO_STATE_SIG
             return-void
         """.trimIndent(),
     )
@@ -490,7 +503,7 @@ private fun findCompleteDragExitMethod(
         }
     } ?: return null
 
-    return (folderClass as? app.morphe.patcher.util.proxy.mutableTypes.MutableClass)?.methods?.firstOrNull {
+    return (folderClass as? MutableClass)?.methods?.firstOrNull {
         it.name == callRef.name && it.parameterTypes.isEmpty() && it.returnType == "V"
     }
 }
@@ -504,8 +517,6 @@ private fun findFolderIconOnItemsChanged(
         it.name == "onItemsChanged" && it.parameterTypes == listOf("Z") && it.returnType == "V"
     }?.let { return it }
 
-    // Fallback for R8-renamed method: look for the FolderIcon.(Z)V call inside Folder methods
-    // that touch mFolderIcon (e.g. addFolderContent / removeFolderContent).
     val iconFieldSig = mFolderIconField.toString()
     for (m in folderClass.methods) {
         val insns = m.implementation?.instructions?.toList() ?: continue
@@ -535,7 +546,7 @@ private fun findFolderIconOnItemsChanged(
     return null
 }
 
-private fun app.morphe.patcher.util.proxy.mutableTypes.MutableClass.requireMethod(
+private fun MutableClass.requireMethod(
     name: String,
     params: List<String>,
     returnType: String,
